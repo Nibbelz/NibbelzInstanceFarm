@@ -1,27 +1,45 @@
 # Nibbelz Instance Farm
 
-## 1.0.0
+## 1.0.0 (first release)
 
-First version. Gold per hour comes over from Nibbelz Loot, together with the new instance tracker.
+First version. Gold per hour moves over from Nibbelz Loot and gets a new partner: the instance tracker with the 5 per hour limit.
 
-- **Taking over from Nibbelz Loot**: on the first start, your farm sessions, the farm history, the instance list and their settings (and window positions) are taken over from Nibbelz Loot and removed there. The window style, size, AH price source and the surname option are copied. Nothing already saved in Nibbelz Instance Farm is overwritten.
-- **Gold per hour** (`/goldhour` or `/gph`): a small window for farming sessions. Counts your loot and coins and shows vendor, AH and disenchant value, the most valuable item, gold per hour and a history of sessions (right-click to delete one). Start, pause, stop and reset; can start by itself when you loot. Can be switched off completely in the options.
-- **Instance tracker** (`/instances` or `/inst`):
-  - Every dungeon and raid you enter is listed: name, character, date, time inside, gold looted, XP gained (tooltip). Right-click an entry to delete it, "Delete all" in the title bar clears the list.
-  - Counts the instance limit: 5 dungeons per hour, account-wide (raids do not count). All characters of the account share one list and one count (saved per WoW account); "All characters" only changes which entries the list shows. Shows "3/5 this hour" and, when full, when the next one is free. Entries that still count this hour are marked with *.
-  - Coming back into the same instance (after dying, a disconnect, a quick hop out) counts once: recognised by the instance number in the enemies' GUIDs, or by re-entering within 5 minutes. A reset ("X has been reset.") makes the next entry a new instance.
-  - A chat line when you enter ("Entered Scholomance · 3/5 this hour"), can be switched off in the options.
-  - Addon compartment tooltip and, with Nibbelz Loot, its minimap tooltip: "Instances 3/5 this hour" (switch "Instances this hour" in Nibbelz Loot > Options > General).
-  - Instance limit bar: a small window with just "2/5 Instances" and five segments that fill up (yellow at 4, red at 5); when full it counts down "next free in 12:34". Switch it on in the options ("Show the instance limit bar") or with `/inst bar`. Drag to move, click to open the instance list, right-click to hide.
-  - Logged out inside and the instance was reset meanwhile (so the reset line never reached you): going back in within 5 minutes is checked. The first enemy's instance number decides; a different number makes it a new instance ("X was reset: a new instance") and it counts.
-  - Options category "Instances": "Instance tracker on" switches the whole feature off (no tracking, no events, no bar, no window, no tooltip line; the saved list stays), plus the chat line and the limit bar.
-  - The list keeps your last 100 instances (saved, no time limit); only when there are more, the oldest one goes.
-  - Light on CPU: the counts are kept until the list changes or an entry leaves the hour; the bar repaints only when the count or the countdown changes; the open window updates only the countdown and the visible rows each second; the enemy events are only listened to until the instance's number is known.
-  - Approach inspired by NovaInstanceTracker; own implementation.
-- **Light on CPU (gold per hour)**: the sums of a session are worked out again only when you loot something; while the window is open only the time and the per-hour figure repaint each second; the timers of both windows only run while they are open; loot lines are not read when no session runs and auto start is off.
-- **Options** (`/nif`, addon compartment, Options > AddOns): style, AH prices, window size, gold per hour and instances.
-- **Addon compartment**: left-click options, right-click gold per hour, Shift + left-click instances, Shift + right-click the limit bar.
-- **First start**: a window lets you pick the Nibbelz or the Classic style (not when the style was taken over from Nibbelz Loot). Again with `/nif style`.
-- **What's new**: after an update a small window shows the changes (`/nif news`). Switch it off in the window or in Options > General.
-- **Minimap button** (bag icon, same look as Nibbelz Loot's): the same clicks and tooltip as the addon compartment; drag it around the minimap. Switch it off in Options > General or with `/nif minimap`.
-- With **Nibbelz Loot** installed, its minimap button shows the farm session and the instance limit in the tooltip, and Shift + right-click opens gold per hour.
+### Coming from Nibbelz Loot
+- On the first start your farm sessions, the farm history, the instance list, their settings and window positions are taken over from Nibbelz Loot and removed there.
+- Window style, window size, AH price source and the surname option are copied (Nibbelz Loot keeps its own).
+- Nothing already saved in Nibbelz Instance Farm is overwritten.
+- With Nibbelz Loot installed, its minimap tooltip shows the farm session and "Instances 3/5 this hour", and Shift + right-click on its button opens gold per hour.
+
+### Gold per hour (`/gph` or `/goldhour`)
+- A small window for farming sessions: start, pause, "Stop & save" and reset. Can start by itself when you loot.
+- Counts what you loot yourself (items and coins) and the time it runs; time offline does not count.
+- Shows gold per hour, session time and zone, money looted, vendor, AH and disenchant value, the number of items and the most valuable item.
+- "+" folds out the items (sorted by value) and the history of finished sessions; right-click a session to delete it.
+- Options: what "per hour" counts (best, vendor, AH or disenchant value), which rows the window shows, auto start, delete the history, or switch gold per hour off completely.
+
+### Instance tracker (`/inst` or `/instances`)
+- Every dungeon and raid you enter: name, character, date, time inside, gold looted and XP gained (tooltip). Keeps your last 100 instances.
+- The limit: 5 dungeons per hour, account-wide; all characters of the account share one count, raids do not count. Shows "3/5 this hour" and, when full, when the next one is free. Entries that still count are marked with *.
+- Coming back into the same instance (died, disconnect, quick hop out) counts once: recognised by the instance number in the enemies' GUIDs, or by re-entering within 5 minutes.
+- Resets are detected: the game's "X has been reset." line, and also a reset while you were logged out inside (the first enemy's instance number decides).
+- A chat line when you enter: "Entered Scholomance · 3/5 this hour" (can be switched off).
+- **Limit bar** (`/inst bar`): a small bar with "2/5 Instances" and five segments (yellow at 4, red at 5), counting down when full. Drag to move, click for the list, right-click to hide.
+- Right-click an entry to delete it, "Delete all" clears the list. "All characters" only changes which entries the list shows.
+- Options: switch the tracker off completely (the saved list stays), the chat line and the limit bar.
+
+### Look and handling
+- **First start**: pick the Nibbelz or the Classic style (skipped when the style came over from Nibbelz Loot). Again with `/nif style`; six styles in Options > General.
+- **Minimap button**: left-click options, right-click gold per hour, Shift + left-click instances, Shift + right-click the limit bar; the tooltip shows the session and the instance limit. Drag to move, switch off with `/nif minimap`.
+- **Addon compartment**: the same clicks and tooltip.
+- **What's new**: after an update a small window shows the changes (`/nif news`); can be switched off.
+- **Options** (`/nif`, also under Options > AddOns): style, AH price source, window size, gold per hour and instances.
+- AH prices from TradeSkillMaster, Auctionator, Auctioneer or NaowhForever; disenchant value from TSM or the Auctionator price API.
+- English and German.
+
+### Light on CPU
+- The instance counts are kept until the list changes or an entry leaves the hour; the limit bar repaints only when the count or the countdown changes.
+- The enemy events are only listened to until the instance's number is known.
+- Gold per hour works out the session sums again only when you loot something; each second only the time and the per-hour figure repaint.
+- The windows' timers only run while they are open; loot lines are not read when no session runs and auto start is off.
+
+Instance tracking approach inspired by NovaInstanceTracker; own implementation.
