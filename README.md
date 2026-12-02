@@ -1,5 +1,7 @@
 # Nibbelz Instance Farm
 
+![Nibbelz Instance Farm](media/banner.png)
+
 Gold per hour and an instance tracker for WoW Forever. Formerly part of **Nibbelz Loot**; on the first start it takes over your farm sessions, instance list and settings from it.
 
 ## Features
