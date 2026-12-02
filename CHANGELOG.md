@@ -20,4 +20,5 @@ First version. Gold per hour comes over from Nibbelz Loot, together with the new
   - Approach inspired by NovaInstanceTracker; own implementation.
 - **Options** (`/nif`, addon compartment, Options > AddOns): style, AH prices, window size, gold per hour and instances.
 - **Addon compartment**: left-click options, right-click gold per hour, Shift + left-click instances, Shift + right-click the limit bar.
+- **Minimap button** (bag icon, same look as Nibbelz Loot's): the same clicks and tooltip as the addon compartment; drag it around the minimap. Switch it off in Options > General or with `/nif minimap`.
 - With **Nibbelz Loot** installed, its minimap button shows the farm session and the instance limit in the tooltip, and Shift + right-click opens gold per hour.

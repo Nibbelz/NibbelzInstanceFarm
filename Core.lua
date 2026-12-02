@@ -228,6 +228,8 @@ local DEFAULTS = {
     scale = 1,
     theme = "nibbelz",    -- window style (Style.lua), applied at load
     farmValue = "best",   -- what "per hour" counts: best / vendor / ah / de
+    minimapAngle = 225,   -- where the minimap button sits (degrees)
+    minimapHide = false,
 }
 
 -- Settings that belonged to these two features in Nibbelz Loot: moved over.
@@ -332,7 +334,13 @@ end
 -------------------------------------------------------------------------------
 SLASH_NIBBELZINSTANCEFARM1 = "/nif"
 SLASH_NIBBELZINSTANCEFARM2 = "/instancefarm"
-SlashCmdList.NIBBELZINSTANCEFARM = function() ns.Options:Toggle() end
+SlashCmdList.NIBBELZINSTANCEFARM = function(msg)
+    if (msg or ""):lower():match("^%s*minimap") then
+        ns.Minimap:Toggle()   -- /nif minimap: the minimap button on / off
+    else
+        ns.Options:Toggle()
+    end
+end
 
 SLASH_NIBBELZINSTANCEFARMGPH1 = "/goldhour"
 SLASH_NIBBELZINSTANCEFARMGPH2 = "/gph"
@@ -362,6 +370,7 @@ events:SetScript("OnEvent", function(self, event, name)
         if ns.Options then ns.Options:Init() end
     elseif event == "PLAYER_LOGIN" then
         self:UnregisterEvent("PLAYER_LOGIN")
+        if ns.db and ns.Minimap then ns.Minimap:Init() end
         if ns.db and ns.db.migratedNote then
             ns.db.migratedNote = nil
             C_Timer.After(4, function()

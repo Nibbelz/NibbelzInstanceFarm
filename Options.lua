@@ -28,6 +28,7 @@ local function Apply()
     controls.farmAuto:SetChecked(o.farmAutoStart == true)
     controls.instBar:SetChecked(o.instBar == true)
     controls.titleSurname:SetChecked(o.titleSurname == true)
+    controls.minimap:SetChecked(not o.minimapHide)
     for _, f in ipairs(controls.flags) do f.box:SetChecked(o[f.key] ~= false) end
 end
 
@@ -219,6 +220,10 @@ local function Build()
         St.RefreshTitles()
     end)
     Full(controls.titleSurname, 26)
+    controls.minimap = St.Checkbox(body, L["Show minimap button"], function(on)
+        ns.Minimap:SetShown(on)
+    end)
+    Full(controls.minimap, 26)
     EndSection()
 
     -- Gold per hour: what the window shows, what "per hour" counts, auto start.
@@ -277,7 +282,7 @@ local function Build()
 
     local hint = St.Text(content, 10)
     hint:SetWordWrap(true)
-    hint:SetText("/nif   ·   /gph   ·   /inst   ·   /inst bar")
+    hint:SetText("/nif   ·   /nif minimap   ·   /gph   ·   /inst   ·   /inst bar")
     hint:SetTextColor(1, 1, 1, 0.35)
 
     Layout = function()

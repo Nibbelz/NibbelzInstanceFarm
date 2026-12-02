@@ -98,6 +98,11 @@ local DE = {
     ["Shift + left-click: instances"] = "Shift + Linksklick: Instanzen",
     ["Shift + right-click: limit bar"] = "Shift + Rechtsklick: Limit-Leiste",
     ["Dark"] = "Dunkel",
+    ["Show minimap button"] = "Minimap-Button anzeigen",
+    ["Minimap button: %s"] = "Minimap-Button: %s",
+    ["Drag: move the button"] = "Ziehen: Button verschieben",
+    ["on"] = "an",
+    ["off"] = "aus",
 }
 
 local strings = (GetLocale() == "deDE") and DE or {}

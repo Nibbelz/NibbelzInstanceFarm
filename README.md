@@ -18,5 +18,6 @@ Gold per hour and an instance tracker for WoW Forever. Formerly part of **Nibbel
 | `/goldhour` or `/gph` | Gold per hour |
 | `/instances` or `/inst` | Instance list |
 | `/inst bar` | Limit bar on / off |
+| `/nif minimap` | Minimap button on / off |
 
-Addon compartment: left-click options, right-click gold per hour, Shift + left-click instances, Shift + right-click the limit bar.
+Minimap button and addon compartment: left-click options, right-click gold per hour, Shift + left-click instances, Shift + right-click the limit bar.
