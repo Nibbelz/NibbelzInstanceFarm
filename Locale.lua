@@ -101,6 +101,7 @@ local DE = {
     ["Show minimap button"] = "Minimap-Button anzeigen",
     ["Minimap button: %s"] = "Minimap-Button: %s",
     ["Drag: move the button"] = "Ziehen: Button verschieben",
+    ["Logged in inside %s"] = "In %s eingeloggt",
     ["What's new"] = "Neuigkeiten",
     ["What's new in v%s"] = "Neu in v%s",
     ["Got it"] = "Alles klar",

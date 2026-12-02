@@ -16,6 +16,15 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.0.1",
+        en = {
+            "Instance reset while you were logged out now counts: logging in inside counts as a new instance; when it turns out to be the same as before, it is merged back (\"Same instance as before\").",
+            "The instance's number is now also read from spell casts, so it is known right after your first spell or buff inside.",
+        },
+        de = {
+            "Instanz-Reset, während du ausgeloggt warst, zählt jetzt: Einloggen in einer Instanz zählt als neue Instanz; stellt sie sich als dieselbe wie vorher heraus, werden beide wieder zusammengelegt (\"Gleiche Instanz wie vorher\").",
+            "Die Nummer der Instanz wird jetzt auch aus Zaubern gelesen, sie ist also gleich nach deinem ersten Zauber oder Buff drin bekannt.",
+        } },
     { "1.0.0",
         en = {
             "Gold per hour and the instance tracker are now their own addon. Your farm sessions, instance list and settings were taken over from Nibbelz Loot.",

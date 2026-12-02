@@ -139,7 +139,7 @@ local function NewEntry(name, id, diff, diffName, kind)
     return e
 end
 
-local function Enter(isReload)
+local function Enter(isReload, isLogin)
     local inInstance, kind = IsInInstance()
     if not (inInstance and (kind == "party" or kind == "raid")) then return end
     local name, _, diff, diffName, _, _, _, id = GetInstanceInfo()
@@ -147,20 +147,38 @@ local function Enter(isReload)
     name = Plain(name, "string") or "?"
     local list = List()
     local last = list[1]
+    local me = ns.MyName()
+    local lastOpen = last and not (last.left and last.left > 0)
     -- A /reload inside: the open entry of this instance goes on.
-    if last and last.id == id and (not last.left or last.left == 0) then
+    if not isLogin and lastOpen and last.id == id then
         current = last
+        return
+    end
+    -- Logged in inside (also after a disconnect): the group may have reset the
+    -- instance while you were offline, and the game tells you nothing. Like Nova
+    -- Instance Tracker, this counts as a new instance; the first enemy or spell
+    -- cast shows the instance's number, and when it is the one of the entry
+    -- before, the two are merged again ("Same instance as before", CheckGUID).
+    if isLogin then
+        if lastOpen then
+            -- Never closed (a disconnect or a crash): close it now.
+            if last.char == me then Close(last) else last.left = time() end
+        end
+        current = NewEntry(name, id, Plain(diff, "number"), Plain(diffName, "string"), kind)
+        if ns.db.opts.instMsg ~= false then
+            ns.Print(format(L["Logged in inside %s"], "|cffffffff" .. name .. "|r") .. "  ·  " .. IT:LockoutText())
+        end
+        Changed()
         return
     end
     -- From one instance straight into another: close the old one first.
     if current and current.id ~= id then Close(current) end
     -- Back within a few minutes after leaving the same instance with this character
-    -- (died and ran back, a disconnect, logged out and in): probably the same entry.
-    -- But it may have been reset meanwhile (also while you were offline, when the
-    -- game's reset line never reaches you): when its number is known, the first enemy
-    -- decides (CheckGUID). Until then it goes on as the same entry.
-    local me = ns.MyName()
-    if last and last.id == id and last.char == me and last.left and time() - last.left < 300 and not last.reset then
+    -- (died and ran back, hopped out): probably the same entry. But it may have been
+    -- reset meanwhile: the first enemy or cast decides (CheckGUID), so this needs the
+    -- old instance's number. Without it, it is a new entry (and merged back if the
+    -- number turns out the same).
+    if last and last.id == id and last.char == me and last.uid and last.left and time() - last.left < 300 and not last.reset then
         last.prevLeft = last.left
         last.checkUid = last.uid
         last.uid = nil
@@ -188,16 +206,17 @@ end
 
 -------------------------------------------------------------------------------
 --  Same instance: the instance's own number in the enemies' GUIDs
---  ("Creature-0-<server>-<map>-<instance>-<npc>-<spawn>")
+--  ("Creature-0-<server>-<map>-<instance>-<npc>-<spawn>") and in spell casts
+--  ("Cast-<type>-<server>-<map>-<instance>-<spell>-<cast>"), also your own: any
+--  spell you or the group cast inside tells it, no enemy needed.
 -------------------------------------------------------------------------------
-local function CheckGUID(unit)
+local function CheckGUID(guid)
     local e = current
     if not e or e.uid then return end
-    local ok, guid = pcall(UnitGUID, unit)
-    guid = ok and Plain(guid, "string") or nil
+    guid = Plain(guid, "string")
     if not guid then return end
     local kind, _, _, _, uid = strsplit("-", guid)
-    if kind ~= "Creature" then return end
+    if kind ~= "Creature" and kind ~= "Cast" then return end
     uid = tonumber(uid)
     if not uid or uid <= 0 then return end
     -- Came back after a short time: is it really the instance we were in?
@@ -231,6 +250,16 @@ local function CheckGUID(unit)
         return
     end
     e.uid = uid
+end
+
+-- A unit's GUID: enemies and NPCs only. Pets and companions belong to players and
+-- may carry the number of the place they were summoned in.
+local function CheckUnit(unit)
+    if not current or current.uid then return end
+    local ok, pc = pcall(UnitPlayerControlled, unit)
+    if ok and pc == true then return end
+    local ok2, guid = pcall(UnitGUID, unit)
+    if ok2 then CheckGUID(guid) end
 end
 
 -- "X has been reset." (the game's own line): the instances before count as reset,
@@ -573,19 +602,21 @@ function IT:BarShown() return ns.db and ns.db.opts.instBar == true end
 -- The enemy events (target, mouseover, nameplates) are only listened to while the
 -- current instance's number is still unknown: usually the first enemy in sight.
 guidEvents = CreateFrame("Frame")
-guidEvents:SetScript("OnEvent", function(self, event, unit)
+guidEvents:SetScript("OnEvent", function(self, event, unit, castGUID)
     if not (current and not current.uid) then
         WatchGUIDs(false)
         return
     end
-    if event == "PLAYER_TARGET_CHANGED" then CheckGUID("target")
-    elseif event == "UPDATE_MOUSEOVER_UNIT" then CheckGUID("mouseover")
-    elseif type(unit) == "string" then CheckGUID(unit) end
+    if event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_START" then CheckGUID(castGUID)
+    elseif event == "PLAYER_TARGET_CHANGED" then CheckUnit("target")
+    elseif event == "UPDATE_MOUSEOVER_UNIT" then CheckUnit("mouseover")
+    elseif type(unit) == "string" then CheckUnit(unit) end
     if not (current and not current.uid) then WatchGUIDs(false) end
 end)
 WatchGUIDs = function(on)
     if on and not guidEvents.on then
-        for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
+        for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED",
+                "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED" }) do
             pcall(guidEvents.RegisterEvent, guidEvents, e)
         end
         guidEvents.on = true
@@ -640,7 +671,7 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
         C_Timer.After(0.5, function()
             local inInstance, kind = IsInInstance()
             if inInstance and (kind == "party" or kind == "raid") then
-                Enter(isReload or isLogin)
+                Enter(isReload, isLogin and not isReload)
             else
                 Leave()
             end
