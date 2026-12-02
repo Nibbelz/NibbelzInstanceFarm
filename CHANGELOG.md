@@ -5,6 +5,7 @@
 - **Instance reset while you were logged out now counts.** Logged out inside, the group resets the instance, you log in again inside the new one: this was taken as the same instance and not counted. Now, like Nova Instance Tracker, logging in inside always counts as a new instance ("Logged in inside Scholomance · 4/5 this hour"). As soon as the instance's number is known and it is the same as before, the two entries are merged again ("Same instance as before: counted once").
 - The instance's number is now also read from spell casts (yours and your group's), not only from enemies you target, mouse over or see a nameplate of. So it is known after your first spell or buff inside, usually right away.
 - Going back in within 5 minutes (died, hopped out) is only taken as the same instance when its number was known; otherwise it is a new entry that is merged back once the number turns out the same.
+- **Gold per hour: the history tab works again.** Saved sessions were kept, but the list broke with a Lua error (`Style.lua:724: attempt to perform arithmetic on a table value`) and showed nothing.
 - Pets and companions are no longer used to read the instance's number (they can carry the number of the place they were summoned in).
 
 ## 1.0.0 (first release)

@@ -283,7 +283,8 @@ end
 
 local function HistRows()
     local rows = {}
-    for i, h in ipairs(Data().history) do rows[#rows + 1] = { kind = "hist", h = h, index = i } end
+    -- The session goes in "rec": "h" is the row height for St.List.
+    for i, h in ipairs(Data().history) do rows[#rows + 1] = { kind = "hist", rec = h, index = i } end
     if #rows == 0 then rows[1] = { kind = "empty", text = L["No farm sessions yet"] } end
     return rows
 end
@@ -328,7 +329,7 @@ local function Make(l)
             if (item.it.ah or 0) > 0 then GameTooltip:AddDoubleLine(L["AH value"], ns.Money(item.it.ah), 1, 1, 1, 1, 1, 1) end
             if (item.it.de or 0) > 0 then GameTooltip:AddDoubleLine(L["Disenchant value"], ns.Money(item.it.de), 1, 1, 1, 1, 1, 1) end
         elseif item.kind == "hist" then
-            local h = item.h
+            local h = item.rec
             GameTooltip:AddLine(h.zone or "?")
             GameTooltip:AddDoubleLine(L["Time"], Clock(h.secs), 1, 1, 1, 1, 1, 1)
             GameTooltip:AddDoubleLine(L["Money looted"], ns.Money(h.money), 1, 1, 1, 1, 1, 1)
@@ -366,7 +367,7 @@ local function Fill(row, item)
         row.title:SetTextColor(ns.QualityColor(it.q))
         row.value:SetText(ns.Money(ItemValue(it) * it.n))
     else
-        local h = item.h
+        local h = item.rec
         row.icon:SetItem(h.best and h.best.icon or 133784, h.best and h.best.q)
         row.title:SetText(format("%s  |cff9a9a9a%s %s · %s|r", h.zone or "?", ns.DayLabel(h.t), ns.Clock(h.t), Clock(h.secs)))
         row.title:SetTextColor(1, 1, 1, 0.9)

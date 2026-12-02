@@ -20,10 +20,12 @@ local NOTES = {
         en = {
             "Instance reset while you were logged out now counts: logging in inside counts as a new instance; when it turns out to be the same as before, it is merged back (\"Same instance as before\").",
             "The instance's number is now also read from spell casts, so it is known right after your first spell or buff inside.",
+            "Gold per hour: the history tab shows your saved sessions again (it broke with a Lua error).",
         },
         de = {
             "Instanz-Reset, während du ausgeloggt warst, zählt jetzt: Einloggen in einer Instanz zählt als neue Instanz; stellt sie sich als dieselbe wie vorher heraus, werden beide wieder zusammengelegt (\"Gleiche Instanz wie vorher\").",
             "Die Nummer der Instanz wird jetzt auch aus Zaubern gelesen, sie ist also gleich nach deinem ersten Zauber oder Buff drin bekannt.",
+            "Gold pro Stunde: Der Verlauf zeigt deine gespeicherten Sessions wieder an (er brach mit einem Lua-Fehler ab).",
         } },
     { "1.0.0",
         en = {
