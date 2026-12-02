@@ -1,0 +1,23 @@
+## Interface: 16001, 120100, 120105, 120000, 120001, 120005, 120007
+## Title: |cff0cd29fNibbelz|r Instance Farm
+## Notes: Gold per hour (vendor, AH and disenchant value, best item, history) and an instance tracker with the 5 per hour limit (account-wide, limit bar). /nif, /gph, /inst
+## Notes-deDE: Gold pro Stunde (Händler-, AH- und Entzauberungswert, bestes Item, Historie) und ein Instanz-Tracker mit dem 5-pro-Stunde-Limit (accountweit, Limit-Leiste). /nif, /gph, /inst
+## Author: Nibbelz
+## Version: 1.0.0
+## Category: Loot
+## Category-deDE: Beute
+## X-License: All Rights Reserved
+## X-Category: Loot
+## OptionalDeps: NibbelzLoot, EllesmereUI, NaowhForever, NaowhForever_QoL, Auctionator, TradeSkillMaster, Auc-Advanced
+## SavedVariables: NibbelzInstanceFarmDB
+## IconTexture: Interface\Icons\INV_Misc_Bag_10_Blue
+## AddonCompartmentFunc: NibbelzInstanceFarm_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: NibbelzInstanceFarm_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: NibbelzInstanceFarm_OnAddonCompartmentLeave
+
+Locale.lua
+Core.lua
+Style.lua
+Farm.lua
+Instances.lua
+Options.lua
