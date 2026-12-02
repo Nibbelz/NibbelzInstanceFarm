@@ -21,4 +21,6 @@ Style.lua
 Farm.lua
 Instances.lua
 Options.lua
+StyleChoice.lua
+WhatsNew.lua
 Minimap.lua

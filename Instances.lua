@@ -422,15 +422,25 @@ local function Init()
     list:SetPoint("TOPLEFT", 4, -4)
     list:SetPoint("BOTTOMRIGHT", -4, 14)
 
-    frame:SetScript("OnShow", function() IT:Refresh() end)
     -- The wait until the next instance counts down.
-    -- Once a second: only the countdown at the top and the visible rows (the time
-    -- inside the current instance); the list itself is rebuilt only on a change.
-    C_Timer.NewTicker(1, function()
-        if frame:IsShown() then
-            head:SetText(IT:LockoutText())
-            list:Refresh()
-        end
+    -- Once a second, only while the window is open: the countdown at the top, and the
+    -- visible rows only when something in them moves (the time inside the current
+    -- instance, an entry leaving the hour). The list is rebuilt only on a change.
+    local ticker, lastHour
+    local function Tick()
+        local hour = IT:Lockout()
+        head:SetText(IT:LockoutText())
+        if current or hour ~= lastHour then list:Refresh() end
+        lastHour = hour
+    end
+    -- HookScript: St.Resizable above already hooks OnShow (keeps the size grip on top).
+    frame:HookScript("OnShow", function()
+        IT:Refresh()
+        lastHour = IT:Lockout()
+        if not ticker then ticker = C_Timer.NewTicker(1, Tick) end
+    end)
+    frame:HookScript("OnHide", function()
+        if ticker then ticker:Cancel(); ticker = nil end
     end)
     ns.Listen(function()
         if frame:IsShown() then ns.Debounce("instances", 0.3, function() IT:Refresh(true) end) end

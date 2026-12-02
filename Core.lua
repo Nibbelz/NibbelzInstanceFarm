@@ -274,11 +274,17 @@ local function Migrate(db)
 end
 
 local function InitDB()
+    local fresh = NibbelzInstanceFarmDB == nil
     NibbelzInstanceFarmDB = NibbelzInstanceFarmDB or {}
     local db = NibbelzInstanceFarmDB
     db.opts = db.opts or {}
     db.pos = db.pos or {}
     Migrate(db)
+    -- First start after installing: let the player pick a style (StyleChoice.lua),
+    -- unless the style came over from Nibbelz Loot (picked there already).
+    if fresh and db.opts.theme == nil then db.opts.chooseStyle = true end
+    -- Farm sessions or instances saved (or taken over): the "what's new" window may show.
+    ns.hadData = db.farm ~= nil or db.instances ~= nil
     for k, v in pairs(DEFAULTS) do
         if db.opts[k] == nil then db.opts[k] = v end
     end
@@ -335,8 +341,13 @@ end
 SLASH_NIBBELZINSTANCEFARM1 = "/nif"
 SLASH_NIBBELZINSTANCEFARM2 = "/instancefarm"
 SlashCmdList.NIBBELZINSTANCEFARM = function(msg)
-    if (msg or ""):lower():match("^%s*minimap") then
-        ns.Minimap:Toggle()   -- /nif minimap: the minimap button on / off
+    local cmd = (msg or ""):lower():match("^%s*(%S*)")
+    if cmd == "minimap" then
+        ns.Minimap:Toggle()        -- /nif minimap: the minimap button on / off
+    elseif cmd == "news" or cmd == "whatsnew" then
+        ns.WhatsNew:Show(true)     -- /nif news: the "what's new" window
+    elseif cmd == "style" then
+        ns.StyleChoice:Show()      -- /nif style: the style choice from the first start
     else
         ns.Options:Toggle()
     end

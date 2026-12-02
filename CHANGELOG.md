@@ -18,7 +18,10 @@ First version. Gold per hour comes over from Nibbelz Loot, together with the new
   - The list keeps your last 100 instances (saved, no time limit); only when there are more, the oldest one goes.
   - Light on CPU: the counts are kept until the list changes or an entry leaves the hour; the bar repaints only when the count or the countdown changes; the open window updates only the countdown and the visible rows each second; the enemy events are only listened to until the instance's number is known.
   - Approach inspired by NovaInstanceTracker; own implementation.
+- **Light on CPU (gold per hour)**: the sums of a session are worked out again only when you loot something; while the window is open only the time and the per-hour figure repaint each second; the timers of both windows only run while they are open; loot lines are not read when no session runs and auto start is off.
 - **Options** (`/nif`, addon compartment, Options > AddOns): style, AH prices, window size, gold per hour and instances.
 - **Addon compartment**: left-click options, right-click gold per hour, Shift + left-click instances, Shift + right-click the limit bar.
+- **First start**: a window lets you pick the Nibbelz or the Classic style (not when the style was taken over from Nibbelz Loot). Again with `/nif style`.
+- **What's new**: after an update a small window shows the changes (`/nif news`). Switch it off in the window or in Options > General.
 - **Minimap button** (bag icon, same look as Nibbelz Loot's): the same clicks and tooltip as the addon compartment; drag it around the minimap. Switch it off in Options > General or with `/nif minimap`.
 - With **Nibbelz Loot** installed, its minimap button shows the farm session and the instance limit in the tooltip, and Shift + right-click opens gold per hour.

@@ -1,0 +1,179 @@
+-- WhatsNew.lua: after an update, a small window at login with the latest changes,
+-- short: what is new or changed and how to use it. Shown once per new version
+-- (ns.db.seenVersion); /nif news opens it again any time. It can be switched off
+-- in the window itself or in Options > General (opts.whatsNewOff).
+-- A fresh install shows nothing; coming over from Nibbelz Loot (data taken over)
+-- shows the notes of the first version once.
+local ADDON_NAME, ns = ...
+local St, L = ns.St, ns.L
+
+local format, max, min = string.format, math.max, math.min
+
+local WN = {}
+ns.WhatsNew = WN
+
+local SHOW_MAX = 4   -- versions shown at most (the newest first)
+
+-- Newest first. Keep each line short: what changed, and where / how to use it.
+local NOTES = {
+    { "1.0.0",
+        en = {
+            "Gold per hour and the instance tracker are now their own addon. Your farm sessions, instance list and settings were taken over from Nibbelz Loot.",
+            "Instance tracker (/inst): every dungeon you enter, the 5 per hour limit (account-wide) and when the next one is free. Small limit bar: /inst bar.",
+            "Gold per hour: /gph. Options: /nif. Minimap button: left-click options, right-click gold per hour, Shift + click instances or the limit bar.",
+        },
+        de = {
+            "Gold pro Stunde und der Instanz-Tracker sind jetzt ein eigenes Addon. Deine Farm-Sessions, die Instanzliste und die Einstellungen wurden aus Nibbelz Loot übernommen.",
+            "Instanz-Tracker (/inst): jeder Dungeon, den du betrittst, das 5-pro-Stunde-Limit (accountweit) und wann der nächste frei ist. Kleine Limit-Leiste: /inst bar.",
+            "Gold pro Stunde: /gph. Optionen: /nif. Minimap-Button: Linksklick Optionen, Rechtsklick Gold pro Stunde, Shift + Klick Instanzen oder Limit-Leiste.",
+        } },
+}
+
+-------------------------------------------------------------------------------
+--  Versions
+-------------------------------------------------------------------------------
+local function Parts(v)
+    local a, b, c = tostring(v or ""):match("^(%d+)%.?(%d*)%.?(%d*)")
+    return tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0
+end
+
+-- true when version a is newer than b.
+local function Newer(a, b)
+    local a1, a2, a3 = Parts(a)
+    local b1, b2, b3 = Parts(b)
+    if a1 ~= b1 then return a1 > b1 end
+    if a2 ~= b2 then return a2 > b2 end
+    return a3 > b3
+end
+
+local function Current()
+    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    return getMeta and getMeta(ADDON_NAME, "Version") or NOTES[1][1]
+end
+
+-- The notes since version `since` (all when nil), newest first, at most SHOW_MAX.
+local function Since(since)
+    local list = {}
+    for _, n in ipairs(NOTES) do
+        if not since or Newer(n[1], since) then list[#list + 1] = n end
+        if #list >= SHOW_MAX then break end
+    end
+    return list
+end
+
+-------------------------------------------------------------------------------
+--  Window
+-------------------------------------------------------------------------------
+local frame, scroll, content, text
+
+local function Build()
+    frame = St.Window("NibbelzInstanceFarmWhatsNewFrame", 440, 360, L["What's new"], "whatsnew")
+    frame:Place({ "CENTER", UIParent, "CENTER", 0, 80 })
+    frame:SetFrameStrata("DIALOG")
+    frame:Hide()
+    tinsert(UISpecialFrames, "NibbelzInstanceFarmWhatsNewFrame")
+
+    local logo = frame.bar:CreateTexture(nil, "OVERLAY")
+    logo:SetSize(16, 16)
+    logo:SetPoint("LEFT", 10, 0)
+    logo:SetTexture("Interface\\Icons\\INV_Misc_Bag_10_Blue")
+    logo:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    frame.title:ClearAllPoints()
+    frame.title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
+
+    -- The notes scroll (mouse wheel) when they are longer than the window.
+    scroll = CreateFrame("ScrollFrame", nil, frame)
+    scroll:SetPoint("TOPLEFT", 14, -38)
+    scroll:SetPoint("BOTTOMRIGHT", -14, 72)
+    content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(412, 10)
+    scroll:SetScrollChild(content)
+    text = St.Text(content, 12)
+    text:SetPoint("TOPLEFT")
+    text:SetWidth(408)
+    text:SetJustifyH("LEFT")
+    text:SetJustifyV("TOP")
+    text:SetWordWrap(true)
+    text:SetSpacing(3)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local range = self:GetVerticalScrollRange()
+        self:SetVerticalScroll(max(0, min(range, self:GetVerticalScroll() - delta * 30)))
+    end)
+
+    local ok = St.Button(frame, L["Got it"], 110, 24, function() frame:Hide() end)
+    ok:SetPoint("BOTTOMRIGHT", -12, 12)
+    local opts = St.Button(frame, L["Options"], 110, 24, function()
+        frame:Hide()
+        ns.Options:Open()
+    end)
+    opts:SetPoint("RIGHT", ok, "LEFT", -8, 0)
+    -- Switch the popup off for good (it can still be opened with /nif news).
+    frame.off = St.Checkbox(frame, L["Don't show the changelog any more"], function(on)
+        ns.db.opts.whatsNewOff = on or nil
+        if ns.Options and ns.Options.Sync then ns.Options:Sync() end
+    end)
+    frame.off:SetPoint("BOTTOMLEFT", 12, 42)
+    frame.off:SetWidth(300)
+    local hint = St.Text(frame, 10)
+    hint:SetPoint("BOTTOMLEFT", 14, 19)
+    hint:SetText(L["Again any time: /nif news"])
+    hint:SetTextColor(1, 1, 1, 0.4)
+end
+
+-- all: show the latest notes even without an update (/nif news).
+function WN:Show(all)
+    if not ns.db then return end
+    local notes = Since((not all) and ns.db.seenVersion or nil)
+    if #notes == 0 then notes = Since(nil) end
+    if not frame then Build() end
+    local r, g, b = St.Accent()
+    local accent = format("|cff%02x%02x%02x", r * 255, g * 255, b * 255)
+    local lines = {}
+    for i, n in ipairs(notes) do
+        if i > 1 then lines[#lines + 1] = " " end
+        lines[#lines + 1] = accent .. "v" .. n[1] .. "|r"
+        for _, line in ipairs(ns.IS_DE and n.de or n.en) do
+            lines[#lines + 1] = "|cffd0d0d0-|r " .. line
+        end
+    end
+    text:SetText(table.concat(lines, "\n"))
+    content:SetHeight(text:GetStringHeight() + 6)
+    scroll:SetVerticalScroll(0)
+    frame.off:SetChecked(ns.db.opts.whatsNewOff == true)
+    frame.title:SetText("|cff0cd29fNibbelz|r Instance Farm  |cff9a9a9a" .. format(L["What's new in v%s"], Current()) .. "|r")
+    frame:Show()
+    frame:Raise()
+end
+
+-------------------------------------------------------------------------------
+--  At login: once per new version
+-------------------------------------------------------------------------------
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function()
+    if not ns.db then return end
+    local db, cur = ns.db, Current()
+    local seen = db.seenVersion
+    -- Switched off: just note the version, show nothing.
+    if db.opts.whatsNewOff then
+        db.seenVersion = cur
+        return
+    end
+    if not seen then
+        -- No version noted yet: show the notes when there is data already (taken
+        -- over from Nibbelz Loot), nothing on a fresh install. Not together with
+        -- the style choice: that one comes first.
+        db.seenVersion = cur
+        if ns.hadData and not db.opts.chooseStyle then   -- ns.hadData: set in Core.lua at load
+            C_Timer.After(4, function() WN:Show(true) end)
+        end
+        return
+    end
+    if Newer(cur, seen) then
+        C_Timer.After(4, function()
+            WN:Show()
+            db.seenVersion = cur
+        end)
+    end
+end)

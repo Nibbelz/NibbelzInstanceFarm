@@ -73,21 +73,32 @@ local function Elapsed(s)
     return max(0, t)
 end
 
--- All sums of a session.
+-- All sums of a session. The sums over the items are kept until something is
+-- looted (FM.changes goes up), the session or the per-hour basis changes: the
+-- window ticks every second and the tooltip asks on every hover, but the items
+-- are only walked again when needed. Time and per hour are worked out each call.
+FM.changes = 0
+local function Changed() FM.changes = FM.changes + 1 end
+local sums = { changes = -1 }
 local function Totals(s)
-    local t = { money = s.money or 0, vendor = 0, ah = 0, de = 0, value = 0, count = 0 }
-    local best, bestV
-    for _, it in pairs(s.items or {}) do
-        t.vendor = t.vendor + (it.sell or 0) * it.n
-        t.ah = t.ah + (it.ah or 0) * it.n
-        t.de = t.de + (it.de or 0) * it.n
-        t.value = t.value + ItemValue(it) * it.n
-        t.count = t.count + it.n
-        local v = ItemValue(it, "best")
-        if v > 0 and (not bestV or v > bestV) then best, bestV = it, v end
+    local basis = Opts().farmValue or "best"
+    if sums.s ~= s or sums.changes ~= FM.changes or sums.basis ~= basis then
+        local t = { money = s.money or 0, vendor = 0, ah = 0, de = 0, value = 0, count = 0 }
+        local best, bestV
+        for _, it in pairs(s.items or {}) do
+            t.vendor = t.vendor + (it.sell or 0) * it.n
+            t.ah = t.ah + (it.ah or 0) * it.n
+            t.de = t.de + (it.de or 0) * it.n
+            t.value = t.value + ItemValue(it, basis) * it.n
+            t.count = t.count + it.n
+            local v = ItemValue(it, "best")
+            if v > 0 and (not bestV or v > bestV) then best, bestV = it, v end
+        end
+        t.best, t.bestV = best, bestV
+        t.total = t.money + t.value
+        sums = { s = s, changes = FM.changes, basis = basis, t = t }
     end
-    t.best, t.bestV = best, bestV
-    t.total = t.money + t.value
+    local t = sums.t
     t.secs = Elapsed(s)
     t.perHour = t.secs >= 60 and floor(t.total * 3600 / t.secs) or nil
     return t
@@ -178,6 +189,7 @@ local function AddItem(link, count)
             s.items[id] = it
         end
         it.n = it.n + count
+        Changed()
         FM:Refresh(true)
     end
     if GetItemInfo(link) or not (Item and Item.CreateFromItemLink) then
@@ -204,6 +216,7 @@ local function AddMoney(copper)
     local s = Session()
     if not (s and s.since and copper and copper > 0) then return end
     s.money = (s.money or 0) + copper
+    Changed()
     FM:Refresh(true)
 end
 
@@ -390,17 +403,7 @@ function FM:Refresh(keepOffset)
     local s = Session()
     local t = s and Totals(s)
     -- Gold per hour, big, and the session line.
-    if t and t.perHour then
-        rate:SetText(ns.Money(t.perHour) .. "  |cff9a9a9a/ h|r")
-    else
-        rate:SetText("|cff777777-  / h|r")
-    end
-    if s then
-        sub:SetText(format("%s  ·  %s  ·  %s%s", Clock(t.secs), s.zone or "?", ns.Money(t.total),
-            s.since and "" or ("  |cffff8040(" .. L["paused"] .. ")|r")))
-    else
-        sub:SetText(L["No farm session running"])
-    end
+    FM.PaintHead(s, t)
     -- Basis of the per-hour figure.
     stats.basis:SetText(format(L["per hour counts coins + %s"], L[BASIS_LABEL[Opts().farmValue or "best"]]))
     -- Stats rows.
@@ -515,9 +518,38 @@ local function Init()
     list:SetPoint("TOPLEFT", 4, -4)
     list:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    frame:SetScript("OnShow", function() FM:Refresh() end)
-    -- The clock and the per-hour figure move once a second while the window is open.
-    C_Timer.NewTicker(1, function() if frame:IsShown() and FM:IsRunning() then FM:Refresh(true) end end)
+    -- The clock and the per-hour figure move once a second, only while the window
+    -- is open and a session runs; only those two lines are repainted then.
+    local ticker
+    frame:HookScript("OnShow", function()
+        FM:Refresh()
+        if not ticker then ticker = C_Timer.NewTicker(1, function() if FM:IsRunning() then FM:Tick() end end) end
+    end)
+    frame:HookScript("OnHide", function()
+        if ticker then ticker:Cancel(); ticker = nil end
+    end)
+end
+
+-- Once a second: the big per-hour figure and the session line (time, total).
+local function PaintHead(s, t)
+    if t and t.perHour then
+        rate:SetText(ns.Money(t.perHour) .. "  |cff9a9a9a/ h|r")
+    else
+        rate:SetText("|cff777777-  / h|r")
+    end
+    if s then
+        sub:SetText(format("%s  ·  %s  ·  %s%s", Clock(t.secs), s.zone or "?", ns.Money(t.total),
+            s.since and "" or ("  |cffff8040(" .. L["paused"] .. ")|r")))
+    else
+        sub:SetText(L["No farm session running"])
+    end
+end
+FM.PaintHead = PaintHead
+
+function FM:Tick()
+    if not (frame and frame:IsShown()) then return end
+    local s = Session()
+    PaintHead(s, s and Totals(s))
 end
 
 function FM:Toggle()
@@ -565,6 +597,8 @@ end
 events:SetScript("OnEvent", function(_, event, text)
     if not ns.db then return end
     if event == "CHAT_MSG_LOOT" then
+        -- Nothing running and no auto start: the loot lines (also the group's) are not read.
+        if not FM:IsRunning() and not (Opts().farmAutoStart and not Session()) then return end
         local link, count = OwnLoot(text)   -- only what you loot yourself
         if not link then return end
         AutoStart()

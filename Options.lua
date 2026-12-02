@@ -29,6 +29,7 @@ local function Apply()
     controls.instBar:SetChecked(o.instBar == true)
     controls.titleSurname:SetChecked(o.titleSurname == true)
     controls.minimap:SetChecked(not o.minimapHide)
+    controls.whatsNew:SetChecked(not o.whatsNewOff)
     for _, f in ipairs(controls.flags) do f.box:SetChecked(o[f.key] ~= false) end
 end
 
@@ -224,6 +225,12 @@ local function Build()
         ns.Minimap:SetShown(on)
     end)
     Full(controls.minimap, 26)
+    controls.whatsNew = St.Checkbox(body, L["Show what's new after an update"], function(on)
+        ns.db.opts.whatsNewOff = (not on) or nil
+    end)
+    Full(controls.whatsNew, 26)
+    Row({ Btn(L["What's new"], function() ns.WhatsNew:Show(true) end),
+          Btn(L["Choose your style"], function() ns.StyleChoice:Show() end) })
     EndSection()
 
     -- Gold per hour: what the window shows, what "per hour" counts, auto start.
@@ -282,7 +289,7 @@ local function Build()
 
     local hint = St.Text(content, 10)
     hint:SetWordWrap(true)
-    hint:SetText("/nif   ·   /nif minimap   ·   /gph   ·   /inst   ·   /inst bar")
+    hint:SetText("/nif   ·   /nif news   ·   /nif style   ·   /nif minimap   ·   /gph   ·   /inst   ·   /inst bar")
     hint:SetTextColor(1, 1, 1, 0.35)
 
     Layout = function()
