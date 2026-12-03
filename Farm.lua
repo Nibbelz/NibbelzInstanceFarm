@@ -1,10 +1,11 @@
 -- Farm.lua: gold per hour. A farm session counts what you loot yourself (items
--- and coins) and the time, and works out what it is worth per hour: vendor value,
--- auction house value, disenchant value, the most valuable item. Finished
--- sessions go to a history (right-click one to delete it). Start, pause, stop and
--- reset in the "Gold per hour" window (/goldhour, Shift + right-click on the
--- minimap button of Nibbelz Loot, the options). What the window shows is set in the
--- options (opts.farmShow*), the basis of the per-hour figure too (opts.farmValue).
+-- and coins), what you spend at merchants (repairs, purchases), the XP and kills,
+-- and the time, and works out what it is worth per hour: vendor value, auction
+-- house value, disenchant value, the most valuable item. A gold goal shows the
+-- progress and the time left. Finished sessions go to a history (right-click one
+-- to post or delete it); the "Zones" tab sums the history up per zone.
+-- What the window shows is set in the options (opts.farmShow*), the basis of the
+-- per-hour figure too (opts.farmValue).
 local _, ns = ...
 local St, L = ns.St, ns.L
 
@@ -57,13 +58,41 @@ local function Data()
 end
 local function Session() return ns.db and Data().session end
 
--- The value one item counts with for "per hour": vendor, AH, disenchant or the best of them.
+-- Items the player chose not to count (right-click an item in the list).
+function FM.Ignored(id)
+    local ig = ns.db and Opts().farmIgnore
+    return ig and id and ig[id] or false
+end
+
+-- The value one item counts with for "per hour": vendor, AH, disenchant or the
+-- best of them. Grey items count with their vendor value only (they sell to the
+-- vendor, not on the AH), unless switched off (opts.farmGreyVendor).
 local function ItemValue(it, basis)
+    if it.q == 0 and Opts().farmGreyVendor ~= false then return it.sell or 0 end
     basis = basis or Opts().farmValue or "best"
     if basis == "vendor" then return it.sell or 0 end
     if basis == "ah" then return it.ah or 0 end
     if basis == "de" then return it.de or 0 end
     return max(it.sell or 0, it.ah or 0, it.de or 0)
+end
+ns.ItemValue = ItemValue
+
+-- An item's info and prices, once the game has it: fn(id, { link, name, q, icon,
+-- sell, ah, de }). Also used by the instance tracker.
+function FM.ItemInfo(link, fn)
+    local id = GetItemInfoInstant(link)
+    if not id then return end
+    local function Apply()
+        local name, _, q, _, _, _, _, _, _, icon, sell = GetItemInfo(link)
+        fn(id, { link = link, name = name, q = q, icon = icon, sell = sell or 0,
+            ah = ns.AHLookup(id, link) or 0, de = ns.DisenchantValue(id, link) or 0 })
+    end
+    if GetItemInfo(link) or not (Item and Item.CreateFromItemLink) then
+        Apply()
+    else
+        local ok, item = pcall(Item.CreateFromItemLink, Item, link)
+        if ok and item and not item:IsItemEmpty() then item:ContinueOnItemLoad(Apply) else Apply() end
+    end
 end
 
 -- Seconds farmed (running time only).
@@ -73,40 +102,59 @@ local function Elapsed(s)
     return max(0, t)
 end
 
+local function CostsOn() return Opts().farmCosts ~= false end
+
 -- All sums of a session. The sums over the items are kept until something is
--- looted (FM.changes goes up), the session or the per-hour basis changes: the
--- window ticks every second and the tooltip asks on every hover, but the items
--- are only walked again when needed. Time and per hour are worked out each call.
+-- looted (FM.changes goes up), the session or a setting changes: the window
+-- ticks every second and the tooltip asks on every hover, but the items are only
+-- walked again when needed. Time and per hour are worked out each call.
 FM.changes = 0
 local function Changed() FM.changes = FM.changes + 1 end
 local sums = { changes = -1 }
 local function Totals(s)
-    local basis = Opts().farmValue or "best"
-    if sums.s ~= s or sums.changes ~= FM.changes or sums.basis ~= basis then
-        local t = { money = s.money or 0, vendor = 0, ah = 0, de = 0, value = 0, count = 0 }
+    local o = Opts()
+    local basis = o.farmValue or "best"
+    local key = basis .. tostring(o.farmGreyVendor ~= false) .. tostring(CostsOn())
+    if sums.s ~= s or sums.changes ~= FM.changes or sums.key ~= key then
+        local t = { money = s.money or 0, vendor = 0, ah = 0, de = 0, value = 0, count = 0,
+            costs = CostsOn() and (s.costs or 0) or 0, xp = s.xp or 0, kills = s.kills or 0 }
         local best, bestV
-        for _, it in pairs(s.items or {}) do
-            t.vendor = t.vendor + (it.sell or 0) * it.n
-            t.ah = t.ah + (it.ah or 0) * it.n
-            t.de = t.de + (it.de or 0) * it.n
-            t.value = t.value + ItemValue(it, basis) * it.n
-            t.count = t.count + it.n
-            local v = ItemValue(it, "best")
-            if v > 0 and (not bestV or v > bestV) then best, bestV = it, v end
+        for id, it in pairs(s.items or {}) do
+            if not FM.Ignored(id) then
+                t.vendor = t.vendor + (it.sell or 0) * it.n
+                t.ah = t.ah + (it.ah or 0) * it.n
+                t.de = t.de + (it.de or 0) * it.n
+                t.value = t.value + ItemValue(it, basis) * it.n
+                t.count = t.count + it.n
+                local v = ItemValue(it, "best")
+                if v > 0 and (not bestV or v > bestV) then best, bestV = it, v end
+            end
         end
         t.best, t.bestV = best, bestV
-        t.total = t.money + t.value
-        sums = { s = s, changes = FM.changes, basis = basis, t = t }
+        t.total = t.money + t.value - t.costs
+        sums = { s = s, changes = FM.changes, key = key, t = t }
     end
     local t = sums.t
     t.secs = Elapsed(s)
     t.perHour = t.secs >= 60 and floor(t.total * 3600 / t.secs) or nil
+    t.xpHour = t.secs >= 60 and floor(t.xp * 3600 / t.secs) or nil
     return t
 end
 
 local function Clock(secs)
     secs = floor(secs or 0)
     return format("%d:%02d:%02d", floor(secs / 3600), floor(secs % 3600 / 60), secs % 60)
+end
+
+-- Money that may be below zero (costs higher than the loot).
+local function Signed(copper)
+    if copper and copper < 0 then return "|cffff6655-|r" .. ns.Money(-copper) end
+    return ns.Money(copper)
+end
+
+local function Big(n)
+    n = floor(n or 0)
+    return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
 end
 
 -------------------------------------------------------------------------------
@@ -144,11 +192,12 @@ function FM:Stop()
     s.elapsed = Elapsed(s)
     s.since = nil
     local t = Totals(s)
-    if t.count > 0 or t.money > 0 then
+    if t.count > 0 or t.money > 0 or t.xp > 0 then
         tinsert(d.history, 1, {
             t = s.t, secs = t.secs, zone = s.zone, money = t.money, vendor = t.vendor, ah = t.ah, de = t.de,
             count = t.count, best = t.best and { link = t.best.link, icon = t.best.icon, q = t.best.q, v = t.bestV } or nil,
             basis = Opts().farmValue or "best", value = t.value,
+            costs = t.costs > 0 and t.costs or nil, xp = t.xp > 0 and t.xp or nil, kills = t.kills > 0 and t.kills or nil,
         })
         while #d.history > KEEP do table.remove(d.history) end
     end
@@ -163,65 +212,175 @@ function FM:Reset()
 end
 
 -------------------------------------------------------------------------------
---  What you loot
+--  Gold goal (opts.farmGoal, in gold; 0 / nil = none)
 -------------------------------------------------------------------------------
-local patterns = {}
-local function AddPattern(global, hasCount)
-    local text = _G[global]
-    if type(text) ~= "string" then return end
-    local p = text:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%%d*%%?%$?s", "(.+)"):gsub("%%%d*%%?%$?d", "(%%d+)")
-    patterns[#patterns + 1] = { "^" .. p .. "$", hasCount }
-end
-AddPattern("LOOT_ITEM_SELF_MULTIPLE", true)
-AddPattern("LOOT_ITEM_SELF", false)
+local function Goal() return (Opts().farmGoal or 0) * 10000 end
 
+-- "45%  ·  1:12:00 left" (or "reached").
+local function GoalText(t)
+    local goal = Goal()
+    if goal <= 0 then return nil end
+    local pct = max(0, min(100, floor(t.total * 100 / goal)))
+    if t.total >= goal then return "|cff66dd66" .. L["reached"] .. "|r" end
+    local text = pct .. "%"
+    if t.perHour and t.perHour > 0 then
+        text = text .. "  ·  " .. format(L["%s left"], Clock((goal - t.total) * 3600 / t.perHour))
+    end
+    return text
+end
+
+-- Once per session: a message and a sound when the goal is reached.
+local function CheckGoal(s)
+    local goal = Goal()
+    if goal <= 0 or s.goalDone then return end
+    if Totals(s).total >= goal then
+        s.goalDone = true
+        local text = format(L["Gold goal reached: %s"], ns.Money(goal))
+        ns.Print(text)
+        if RaidNotice_AddMessage and RaidWarningFrame then
+            pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.8, b = 0 })
+        end
+        if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or SOUNDKIT.READY_CHECK or 8960) end
+    end
+end
+
+-------------------------------------------------------------------------------
+--  What you loot, spend and gain
+-------------------------------------------------------------------------------
 local function AddItem(link, count)
     local s = Session()
     if not (s and s.since) then return end
-    local id = GetItemInfoInstant(link)
-    if not id then return end
-    local function Apply()
-        local name, _, q, _, _, _, _, _, _, icon, sell = GetItemInfo(link)
+    FM.ItemInfo(link, function(id, info)
         local it = s.items[id]
         if not it then
-            it = { link = link, n = 0, q = q, icon = icon, name = name,
-                sell = sell or 0, ah = ns.AHLookup(id, link) or 0, de = ns.DisenchantValue(id, link) or 0 }
+            info.n = 0
+            it = info
             s.items[id] = it
         end
         it.n = it.n + count
         Changed()
+        CheckGoal(s)
         FM:Refresh(true)
-    end
-    if GetItemInfo(link) or not (Item and Item.CreateFromItemLink) then
-        Apply()
-    else
-        local ok, item = pcall(Item.CreateFromItemLink, Item, link)
-        if ok and item and not item:IsItemEmpty() then item:ContinueOnItemLoad(Apply) else Apply() end
-    end
+    end)
 end
 
--- Your own loot line ("You receive loot: [item]x2."): link and count, else nil.
-local function OwnLoot(text)
-    text = ns.Plain(text, "string")
-    if not text then return nil end
-    for _, p in ipairs(patterns) do
-        local link, count = text:match(p[1])
-        if link and link:find("|Hitem:", 1, true) then return link, p[2] and tonumber(count) or 1 end
-    end
-end
-
--- Coins: the money line, or (when it cannot be read in a fight) the next rise of your money.
-local lastMoney, pendingUntil = nil, 0
 local function AddMoney(copper)
     local s = Session()
     if not (s and s.since and copper and copper > 0) then return end
     s.money = (s.money or 0) + copper
     Changed()
+    CheckGoal(s)
     FM:Refresh(true)
 end
 
 local function AutoStart()
     if not Session() and Opts().farmAutoStart then FM:Start() end
+end
+
+-- Loot and coins: while a session runs, or when auto start may start one.
+local function WantLoot()
+    return FM:Enabled() and (FM:IsRunning() or (Opts().farmAutoStart and not Session()) or false)
+end
+ns.OnOwnLoot(WantLoot, function(link, count)
+    AutoStart()
+    AddItem(link, count)
+end)
+ns.OnCoins(WantLoot, function(copper)
+    AutoStart()
+    AddMoney(copper)
+end)
+-- Repairs and purchases at a merchant while the session runs.
+ns.OnSpend(function() return FM:Enabled() and FM:IsRunning() end, function(copper)
+    local s = Session()
+    s.costs = (s.costs or 0) + copper
+    Changed()
+    FM:Refresh(true)
+end)
+
+-- XP: the rise of your XP (a level up counts the rest of the old level too).
+local xpLvl, xpNow, xpMax
+local function ReadXP()
+    xpLvl, xpNow, xpMax = UnitLevel("player") or 0, UnitXP("player") or 0, UnitXPMax("player") or 0
+end
+local function OnXP()
+    local lvl, xp = UnitLevel("player") or 0, UnitXP("player") or 0
+    local gained = 0
+    if xpLvl then
+        if lvl == xpLvl then gained = xp - xpNow
+        elseif lvl > xpLvl then gained = (xpMax - xpNow) + xp end
+    end
+    ReadXP()
+    local s = Session()
+    if gained > 0 and s and s.since then
+        s.xp = (s.xp or 0) + gained
+        Changed()
+    end
+end
+
+-- Kills: the "X dies, you gain N experience." line (only kills that give XP).
+local killPattern
+local function IsKill(text)
+    text = ns.Plain(text, "string")
+    if not text then return true end   -- unreadable in a fight: most likely a kill
+    if not killPattern then
+        local f = _G.COMBATLOG_XPGAIN_FIRSTPERSON or "%s dies, you gain %d experience."
+        local head = f:match("^(.-)%%d") or f
+        killPattern = "^" .. head:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%%d*%$?s", ".+")
+    end
+    return text:match(killPattern) ~= nil
+end
+
+-------------------------------------------------------------------------------
+--  Posting a session to the chat
+-------------------------------------------------------------------------------
+local function ShareText(zone, secs, total, count, xp)
+    local ph = (secs or 0) >= 60 and floor(total * 3600 / secs) or nil
+    local text = format(L["Farm: %s in %s, %s"], Clock(secs), zone or "?", ns.MoneyPlain(total))
+    if ph then text = text .. format(L[" (%s per hour)"], ns.MoneyPlain(ph)) end
+    if count and count > 0 then text = text .. format(L[", %d items"], count) end
+    if xp and xp > 0 then text = text .. format(L[", %s XP"], Big(xp)) end
+    return text
+end
+
+local function Post(text, chat)
+    if chat == "GROUP" then chat = IsInRaid() and "RAID" or "PARTY" end
+    pcall(SendChatMessage, text, chat)
+end
+
+-- The chat menu entries for a text: group (when in one) and guild (when in one).
+local function ShareMenu(text)
+    local items = {}
+    if IsInGroup() then items[#items + 1] = { L["Post to group chat"], function() Post(text, "GROUP") end } end
+    if IsInGuild() then items[#items + 1] = { L["Post to guild chat"], function() Post(text, "GUILD") end } end
+    return items
+end
+
+local function SessionShareText()
+    local s = Session()
+    if not s then return nil end
+    local t = Totals(s)
+    return ShareText(s.zone, t.secs, t.total, t.count, t.xp)
+end
+
+local function RecordShareText(h)
+    return ShareText(h.zone, h.secs, (h.money or 0) + (h.value or 0) - (h.costs or 0), h.count, h.xp)
+end
+
+-- /gph share [group|guild]: the running session, else the last one saved.
+function FM:Share(where)
+    local text = SessionShareText() or (Data().history[1] and RecordShareText(Data().history[1]))
+    if not text then
+        ns.Print(L["No farm sessions yet"])
+        return
+    end
+    where = (where or ""):lower()
+    if where == "guild" then
+        if IsInGuild() then Post(text, "GUILD") else ns.Print(L["You are not in a guild."]) end
+    elseif IsInGroup() then
+        Post(text, "GROUP")
+    else
+        ns.Print(text)
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -234,17 +393,48 @@ function FM:TooltipLines()
     local t = Totals(s)
     local lines = {}
     local state = s.since and "" or ("  |cff9a9a9a(" .. L["paused"] .. ")|r")
-    lines[#lines + 1] = { L["Gold per hour"] .. state, t.perHour and (ns.Money(t.perHour) .. " / h") or "-" }
-    lines[#lines + 1] = { format("%s  |cff9a9a9a%s|r", Clock(t.secs), s.zone or ""), ns.Money(t.total) }
+    lines[#lines + 1] = { L["Gold per hour"] .. state, t.perHour and (Signed(t.perHour) .. " / h") or "-" }
+    lines[#lines + 1] = { format("%s  |cff9a9a9a%s|r", Clock(t.secs), s.zone or ""), Signed(t.total) }
+    local goal = GoalText(t)
+    if goal then lines[#lines + 1] = { format(L["Goal %s"], ns.Money(Goal())), goal } end
     return lines
+end
+
+-------------------------------------------------------------------------------
+--  Zones: the history summed up per zone, best gold per hour first.
+-------------------------------------------------------------------------------
+local function ZoneRows()
+    local by, rows = {}, {}
+    for _, h in ipairs(Data().history) do
+        local z = h.zone or "?"
+        local r = by[z]
+        if not r then
+            r = { kind = "zone", zone = z, n = 0, secs = 0, total = 0 }
+            by[z] = r
+            rows[#rows + 1] = r
+        end
+        local total = (h.money or 0) + (h.value or 0) - (h.costs or 0)
+        r.n = r.n + 1
+        r.secs = r.secs + (h.secs or 0)
+        r.total = r.total + total
+        local ph = (h.secs or 0) >= 60 and floor(total * 3600 / h.secs) or nil
+        if ph and (not r.bestPH or ph > r.bestPH) then r.bestPH = ph end
+    end
+    for _, r in ipairs(rows) do r.ph = r.secs >= 60 and floor(r.total * 3600 / r.secs) or nil end
+    sort(rows, function(a, b)
+        if (a.ph or -1e12) ~= (b.ph or -1e12) then return (a.ph or -1e12) > (b.ph or -1e12) end
+        return a.zone < b.zone
+    end)
+    if #rows == 0 then rows[1] = { kind = "empty", text = L["No farm sessions yet"] } end
+    return rows
 end
 
 -------------------------------------------------------------------------------
 --  Window
 -------------------------------------------------------------------------------
 local W = 300   -- narrow: it can stay open next to the game
-local frame, rate, sub, stats, list, listBox, tabItems, tabHist, startBtn, stopBtn, resetBtn, detailBtn
-local view = "items"   -- items | history
+local frame, rate, sub, stats, list, listBox, tabItems, tabHist, tabZones, startBtn, stopBtn, resetBtn, detailBtn
+local view = "items"   -- items | history | zones
 
 local BASIS_LABEL = { best = "Best value", vendor = "Vendor value", ah = "AH value", de = "Disenchant value" }
 
@@ -255,10 +445,13 @@ local function StatRows(t)
     local function Add(key, label, value)
         if Show(key) then rows[#rows + 1] = { label, value } end
     end
+    local goal = GoalText(t)
+    if goal then rows[#rows + 1] = { format(L["Goal %s"], ns.Money(Goal())), goal } end
     Add("Money", L["Money looted"], ns.Money(t.money))
     Add("Vendor", L["Vendor value"], ns.Money(t.vendor))
     Add("AH", L["AH value"], t.ah > 0 and ns.Money(t.ah) or "|cff777777-|r")
     Add("DE", L["Disenchant value"], t.de > 0 and ns.Money(t.de) or "|cff777777-|r")
+    if CostsOn() and t.costs > 0 then Add("Costs", L["Repairs and purchases"], "|cffff6655-|r" .. ns.Money(t.costs)) end
     Add("Count", L["Items looted"], tostring(t.count))
     if Show("Best") then
         -- Icon and name on the left (cut off when long), the value on the right.
@@ -266,13 +459,19 @@ local function StatRows(t)
         rows[#rows + 1] = { b and format("|T%s:12:12:0:0:64:64:5:59:5:59|t %s", b.icon or 134400, b.link or b.name or "?")
             or L["Most valuable"], b and ns.Money(t.bestV) or "|cff777777-|r" }
     end
+    if t.xp > 0 then
+        Add("XP", L["XP gained"], Big(t.xp) .. (t.xpHour and ("  |cff9a9a9a" .. Big(t.xpHour) .. " / h|r") or ""))
+    end
+    if t.kills > 0 then Add("XP", L["Kills"], tostring(t.kills)) end
     return rows
 end
 
 local function ItemRows(s)
     local rows = {}
-    for _, it in pairs(s and s.items or {}) do rows[#rows + 1] = { kind = "item", it = it } end
+    for id, it in pairs(s and s.items or {}) do rows[#rows + 1] = { kind = "item", it = it, id = id } end
     sort(rows, function(a, b)
+        local ia, ib = FM.Ignored(a.id), FM.Ignored(b.id)
+        if ia ~= ib then return ib end   -- ignored ones at the end
         local va, vb = ItemValue(a.it) * a.it.n, ItemValue(b.it) * b.it.n
         if va ~= vb then return va > vb end
         return (a.it.name or "") < (b.it.name or "")
@@ -287,6 +486,14 @@ local function HistRows()
     for i, h in ipairs(Data().history) do rows[#rows + 1] = { kind = "hist", rec = h, index = i } end
     if #rows == 0 then rows[1] = { kind = "empty", text = L["No farm sessions yet"] } end
     return rows
+end
+
+local function SetIgnored(id, on)
+    local o = Opts()
+    o.farmIgnore = o.farmIgnore or {}
+    o.farmIgnore[id] = on or nil
+    Changed()
+    FM:Refresh(true)
 end
 
 local function Make(l)
@@ -308,14 +515,21 @@ local function Make(l)
         if not item then return end
         if item.kind == "item" and IsModifiedClick("CHATLINK") then
             HandleModifiedItemClick(item.it.link)
-        elseif item.kind == "hist" and button == "RightButton" then
+        elseif item.kind == "item" and button == "RightButton" then
+            local ignored = FM.Ignored(item.id)
             St.ContextMenu({
-                { L["Delete this session"], function()
-                    table.remove(Data().history, item.index)
-                    FM:Refresh()
-                end, true },
+                ignored and { L["Count this item again"], function() SetIgnored(item.id, false) end }
+                    or { L["Don't count this item"], function() SetIgnored(item.id, true) end },
                 { CANCEL or "Cancel", function() end },
             })
+        elseif item.kind == "hist" and button == "RightButton" then
+            local menu = ShareMenu(RecordShareText(item.rec))
+            menu[#menu + 1] = { L["Delete this session"], function()
+                table.remove(Data().history, item.index)
+                FM:Refresh()
+            end, true }
+            menu[#menu + 1] = { CANCEL or "Cancel", function() end }
+            St.ContextMenu(menu)
         end
     end)
     row:SetScript("OnEnter", function(self)
@@ -328,6 +542,8 @@ local function Make(l)
             GameTooltip:AddDoubleLine(L["Vendor value"], ns.Money(item.it.sell or 0), 1, 1, 1, 1, 1, 1)
             if (item.it.ah or 0) > 0 then GameTooltip:AddDoubleLine(L["AH value"], ns.Money(item.it.ah), 1, 1, 1, 1, 1, 1) end
             if (item.it.de or 0) > 0 then GameTooltip:AddDoubleLine(L["Disenchant value"], ns.Money(item.it.de), 1, 1, 1, 1, 1, 1) end
+            if FM.Ignored(item.id) then GameTooltip:AddLine(L["Not counted"], 1, 0.5, 0.4) end
+            GameTooltip:AddLine(L["Right-click: count it or not"], 0.6, 0.6, 0.6)
         elseif item.kind == "hist" then
             local h = item.rec
             GameTooltip:AddLine(h.zone or "?")
@@ -336,9 +552,19 @@ local function Make(l)
             GameTooltip:AddDoubleLine(L["Vendor value"], ns.Money(h.vendor), 1, 1, 1, 1, 1, 1)
             if (h.ah or 0) > 0 then GameTooltip:AddDoubleLine(L["AH value"], ns.Money(h.ah), 1, 1, 1, 1, 1, 1) end
             if (h.de or 0) > 0 then GameTooltip:AddDoubleLine(L["Disenchant value"], ns.Money(h.de), 1, 1, 1, 1, 1, 1) end
+            if (h.costs or 0) > 0 then GameTooltip:AddDoubleLine(L["Repairs and purchases"], "-" .. ns.Money(h.costs), 1, 1, 1, 1, 0.4, 0.35) end
             GameTooltip:AddDoubleLine(L["Items looted"], h.count or 0, 1, 1, 1, 1, 1, 1)
             if h.best then GameTooltip:AddDoubleLine(L["Most valuable"], (h.best.link or "?") .. " " .. ns.Money(h.best.v), 1, 1, 1, 1, 1, 1) end
-            GameTooltip:AddLine(L["Right-click: delete this session"], 0.6, 0.6, 0.6)
+            if (h.xp or 0) > 0 then GameTooltip:AddDoubleLine(L["XP gained"], Big(h.xp), 1, 1, 1, 1, 1, 1) end
+            if (h.kills or 0) > 0 then GameTooltip:AddDoubleLine(L["Kills"], h.kills, 1, 1, 1, 1, 1, 1) end
+            GameTooltip:AddLine(L["Right-click: post or delete"], 0.6, 0.6, 0.6)
+        elseif item.kind == "zone" then
+            GameTooltip:AddLine(item.zone)
+            GameTooltip:AddDoubleLine(L["Sessions"], item.n, 1, 1, 1, 1, 1, 1)
+            GameTooltip:AddDoubleLine(L["Time"], Clock(item.secs), 1, 1, 1, 1, 1, 1)
+            GameTooltip:AddDoubleLine(L["Total"], Signed(item.total), 1, 1, 1, 1, 1, 1)
+            if item.ph then GameTooltip:AddDoubleLine(L["Gold per hour"], Signed(item.ph), 1, 1, 1, 1, 1, 1) end
+            if item.bestPH then GameTooltip:AddDoubleLine(L["Best session"], Signed(item.bestPH) .. " / h", 1, 1, 1, 1, 1, 1) end
         end
         GameTooltip:Show()
     end)
@@ -362,18 +588,25 @@ local function Fill(row, item)
     end
     if item.kind == "item" then
         local it = item.it
+        local ignored = FM.Ignored(item.id)
         row.icon:SetItem(it.icon, it.q)
         row.title:SetText((it.name or "?") .. (it.n > 1 and ("  |cff9a9a9ax" .. it.n .. "|r") or ""))
-        row.title:SetTextColor(ns.QualityColor(it.q))
-        row.value:SetText(ns.Money(ItemValue(it) * it.n))
+        local r, g, b = ns.QualityColor(it.q)
+        row.title:SetTextColor(r, g, b, ignored and 0.4 or 1)
+        row.value:SetText(ignored and ("|cff777777" .. L["not counted"] .. "|r") or ns.Money(ItemValue(it) * it.n))
+    elseif item.kind == "zone" then
+        row.icon:SetItem("Interface\\Icons\\INV_Misc_Map_01")
+        row.title:SetText(format("%s  |cff9a9a9a%d × · %s|r", item.zone, item.n, Clock(item.secs)))
+        row.title:SetTextColor(1, 1, 1, 0.9)
+        row.value:SetText(item.ph and (Signed(item.ph) .. " / h") or Signed(item.total))
     else
         local h = item.rec
         row.icon:SetItem(h.best and h.best.icon or 133784, h.best and h.best.q)
         row.title:SetText(format("%s  |cff9a9a9a%s %s · %s|r", h.zone or "?", ns.DayLabel(h.t), ns.Clock(h.t), Clock(h.secs)))
         row.title:SetTextColor(1, 1, 1, 0.9)
-        local total = (h.money or 0) + (h.value or 0)
+        local total = (h.money or 0) + (h.value or 0) - (h.costs or 0)
         local ph = (h.secs or 0) >= 60 and floor(total * 3600 / h.secs) or nil
-        row.value:SetText(ph and (ns.Money(ph) .. " / h") or ns.Money(total))
+        row.value:SetText(ph and (Signed(ph) .. " / h") or Signed(total))
     end
 end
 
@@ -381,6 +614,7 @@ end
 -- line, the buttons and the chosen stats. "+" folds out the items / history list.
 local LIST_H = 240   -- height of the folded-out list
 local ROW_H = 16     -- one stats line
+local MAX_ROWS = 11
 
 local function Layout(nRows)
     local statsH = 18 + nRows * ROW_H + 4
@@ -392,11 +626,27 @@ local function Layout(nRows)
     local open = Opts().farmDetails
     tabItems:SetShown(open or false)
     tabHist:SetShown(open or false)
+    tabZones:SetShown(open or false)
     listBox:SetShown(open or false)
     detailBtn.text:SetText(open and "-" or "+")
     local h = 94 + statsH + 8
     if open then h = h + 26 + LIST_H + 8 end
     frame:SetHeight(h)
+end
+
+-- The thin goal bar along the top of the stats.
+local function PaintGoal(t)
+    local goal = Goal()
+    if not (t and goal > 0) then
+        stats.goal:Hide()
+        return
+    end
+    local pct = max(0, min(1, t.total / goal))
+    local w = max(1, (stats:GetWidth() - 2) * pct)
+    if t.total >= goal then stats.goal:SetColorTexture(0.4, 0.87, 0.4, 0.9)
+    else stats.goal:SetColorTexture(St.Accent()) end
+    stats.goal:SetWidth(w)
+    stats.goal:SetShown(pct > 0)
 end
 
 function FM:Refresh(keepOffset)
@@ -406,7 +656,9 @@ function FM:Refresh(keepOffset)
     -- Gold per hour, big, and the session line.
     FM.PaintHead(s, t)
     -- Basis of the per-hour figure.
-    stats.basis:SetText(format(L["per hour counts coins + %s"], L[BASIS_LABEL[Opts().farmValue or "best"]]))
+    local basis = format(L["per hour counts coins + %s"], L[BASIS_LABEL[Opts().farmValue or "best"]])
+    if CostsOn() then basis = basis .. " - " .. L["costs"] end
+    stats.basis:SetText(basis)
     -- Stats rows.
     local rows = t and StatRows(t) or {}
     for i, line in ipairs(stats.lines) do
@@ -414,7 +666,8 @@ function FM:Refresh(keepOffset)
         line.left:SetText(r and r[1] or "")
         line.right:SetText(r and r[2] or "")
     end
-    Layout(#rows)
+    Layout(min(#rows, MAX_ROWS))
+    PaintGoal(t)
     -- Buttons.
     local running = s and s.since
     startBtn.text:SetText(running and L["Pause"] or (s and L["Resume"] or L["Start"]))
@@ -423,7 +676,9 @@ function FM:Refresh(keepOffset)
     if Opts().farmDetails then
         tabItems:SetActive(view == "items")
         tabHist:SetActive(view == "history")
-        list:SetData(view == "items" and ItemRows(s) or HistRows(), keepOffset)
+        tabZones:SetActive(view == "zones")
+        local data = view == "items" and ItemRows(s) or (view == "zones" and ZoneRows() or HistRows())
+        list:SetData(data, keepOffset)
     end
 end
 
@@ -472,7 +727,7 @@ local function Init()
     detailBtn:SetScript("OnEnter", function(self)
         if self.Paint then self:Paint() end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L["Items and history"], 1, 1, 1)
+        GameTooltip:AddLine(L["Items, history and zones"], 1, 1, 1)
         GameTooltip:Show()
     end)
     detailBtn:SetScript("OnLeave", function(self)
@@ -481,18 +736,23 @@ local function Init()
     end)
 
     -- Stats: only the rows switched on in the options; the window fits them.
+    -- Right-click: post the session to the group or guild chat.
     stats = CreateFrame("Frame", nil, frame)
     stats:SetPoint("TOPLEFT", 8, -98)
     stats:SetPoint("TOPRIGHT", -8, -98)
     local sbg = St.Fill(stats, St.INSET)
     sbg:SetAllPoints()
     St.Border(stats, 0.06)
+    stats.goal = stats:CreateTexture(nil, "ARTWORK")
+    stats.goal:SetPoint("TOPLEFT", 1, -1)
+    stats.goal:SetHeight(2)
+    stats.goal:Hide()
     stats.basis = St.Text(stats, 9)
     stats.basis:SetPoint("TOPLEFT", 6, -4)
     stats.basis:SetPoint("RIGHT", stats, "RIGHT", -6, 0)
     stats.basis:SetTextColor(1, 1, 1, 0.45)
     stats.lines = {}
-    for i = 1, 6 do
+    for i = 1, MAX_ROWS do
         local right = St.Text(stats, 10, "RIGHT")
         right:SetPoint("TOPRIGHT", -6, -4 - (i - 1) * ROW_H - 16)
         local left = St.Text(stats, 10)
@@ -501,12 +761,34 @@ local function Init()
         left:SetTextColor(1, 1, 1, 0.75)
         stats.lines[i] = { left = left, right = right }
     end
+    stats:EnableMouse(true)
+    stats:SetScript("OnMouseUp", function(_, button)
+        if button ~= "RightButton" then return end
+        local text = SessionShareText()
+        if not text then return end
+        local menu = ShareMenu(text)
+        if #menu == 0 then
+            ns.Print(L["You are not in a group or guild."])
+            return
+        end
+        menu[#menu + 1] = { CANCEL or "Cancel", function() end }
+        St.ContextMenu(menu)
+    end)
+    stats:SetScript("OnEnter", function(self)
+        if not Session() then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L["Right-click: post to the group or guild chat"], 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    stats:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- Items / history (folded out with "+").
+    -- Items / history / zones (folded out with "+").
     tabItems = St.Button(frame, L["Items"], 80, 20, function() view = "items"; FM:Refresh() end)
     tabItems:SetPoint("TOPLEFT", stats, "BOTTOMLEFT", 0, -6)
     tabHist = St.Button(frame, L["History"], 80, 20, function() view = "history"; FM:Refresh() end)
     tabHist:SetPoint("LEFT", tabItems, "RIGHT", 4, 0)
+    tabZones = St.Button(frame, L["Zones"], 80, 20, function() view = "zones"; FM:Refresh() end)
+    tabZones:SetPoint("LEFT", tabHist, "RIGHT", 4, 0)
 
     listBox = CreateFrame("Frame", nil, frame)
     listBox:SetPoint("TOPLEFT", tabItems, "BOTTOMLEFT", 0, -4)
@@ -520,7 +802,7 @@ local function Init()
     list:SetPoint("BOTTOMRIGHT", -4, 4)
 
     -- The clock and the per-hour figure move once a second, only while the window
-    -- is open and a session runs; only those two lines are repainted then.
+    -- is open and a session runs; only those lines are repainted then.
     local ticker
     frame:HookScript("OnShow", function()
         FM:Refresh()
@@ -534,12 +816,12 @@ end
 -- Once a second: the big per-hour figure and the session line (time, total).
 local function PaintHead(s, t)
     if t and t.perHour then
-        rate:SetText(ns.Money(t.perHour) .. "  |cff9a9a9a/ h|r")
+        rate:SetText(Signed(t.perHour) .. "  |cff9a9a9a/ h|r")
     else
         rate:SetText("|cff777777-  / h|r")
     end
     if s then
-        sub:SetText(format("%s  ·  %s  ·  %s%s", Clock(t.secs), s.zone or "?", ns.Money(t.total),
+        sub:SetText(format("%s  ·  %s  ·  %s%s", Clock(t.secs), s.zone or "?", Signed(t.total),
             s.since and "" or ("  |cffff8040(" .. L["paused"] .. ")|r")))
     else
         sub:SetText(L["No farm session running"])
@@ -550,7 +832,14 @@ FM.PaintHead = PaintHead
 function FM:Tick()
     if not (frame and frame:IsShown()) then return end
     local s = Session()
-    PaintHead(s, s and Totals(s))
+    local t = s and Totals(s)
+    PaintHead(s, t)
+    -- The goal's time left moves with the per-hour figure.
+    if t and Goal() > 0 then
+        local line = stats.lines[1]
+        local goal = GoalText(t)
+        if goal then line.right:SetText(goal) end
+    end
 end
 
 function FM:Toggle()
@@ -564,6 +853,18 @@ function FM:Toggle()
     if frame:IsShown() then frame:Raise() end
 end
 
+-- /gph goal 100: the gold goal (0 = none).
+function FM:SetGoal(gold)
+    gold = floor(tonumber(gold) or 0)
+    Opts().farmGoal = gold > 0 and gold or nil
+    local s = Session()
+    if s then s.goalDone = nil; CheckGoal(s) end
+    if gold > 0 then ns.Print(format(L["Gold goal: %s"], ns.Money(gold * 10000)))
+    else ns.Print(L["Gold goal switched off."]) end
+    self:Refresh(true)
+    if ns.Options and ns.Options.Sync then ns.Options:Sync() end
+end
+
 function FM:ApplyScale()
     if frame then frame:SetScale(ns.db.opts.scale or 1) end
 end
@@ -571,6 +872,12 @@ end
 function FM:ClearHistory()
     wipe(Data().history)
     self:Refresh()
+end
+
+-- A setting that changes the sums (grey items, costs): work them out again.
+function FM:SettingsChanged()
+    Changed()
+    self:Refresh(true)
 end
 
 -------------------------------------------------------------------------------
@@ -581,13 +888,13 @@ end
 function FM:Enabled() return not (ns.db and ns.db.opts.farmOn == false) end
 
 local events = CreateFrame("Frame")
-local LOOT_EVENTS = { "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "PLAYER_MONEY" }
+local FARM_EVENTS = { "PLAYER_XP_UPDATE", "CHAT_MSG_COMBAT_XP_GAIN" }
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
 
 function FM:SetEnabled(on)
     ns.db.opts.farmOn = on and true or false
-    for _, e in ipairs(LOOT_EVENTS) do
+    for _, e in ipairs(FARM_EVENTS) do
         if on then events:RegisterEvent(e) else events:UnregisterEvent(e) end
     end
     if not on then
@@ -597,29 +904,17 @@ function FM:SetEnabled(on)
 end
 events:SetScript("OnEvent", function(_, event, text)
     if not ns.db then return end
-    if event == "CHAT_MSG_LOOT" then
-        -- Nothing running and no auto start: the loot lines (also the group's) are not read.
-        if not FM:IsRunning() and not (Opts().farmAutoStart and not Session()) then return end
-        local link, count = OwnLoot(text)   -- only what you loot yourself
-        if not link then return end
-        AutoStart()
-        AddItem(link, count)
-    elseif event == "CHAT_MSG_MONEY" then
-        AutoStart()
-        if not FM:IsRunning() then return end
-        local copper = ns.Plain(text, "string") and ns.ParseCoins(text)
-        if copper then AddMoney(copper) else pendingUntil = GetTime() + 2 end
-    elseif event == "PLAYER_MONEY" then
-        local now = GetMoney()
-        local delta = lastMoney and (now - lastMoney) or 0
-        lastMoney = now
-        if delta > 0 and GetTime() < pendingUntil then
-            pendingUntil = 0
-            AddMoney(delta)
+    if event == "PLAYER_XP_UPDATE" then
+        OnXP()
+    elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
+        local s = Session()
+        if s and s.since and IsKill(text) then
+            s.kills = (s.kills or 0) + 1
+            Changed()
         end
     elseif event == "PLAYER_LOGIN" then
-        lastMoney = GetMoney()
-        -- Switched on: listen to loot and coins. Switched off: nothing more happens.
+        ReadXP()
+        -- Switched on: listen to XP. Switched off: nothing more happens.
         FM:SetEnabled(FM:Enabled())
         if not FM:Enabled() then return end
         -- A session that was running at logout goes on now (the time offline does not count).

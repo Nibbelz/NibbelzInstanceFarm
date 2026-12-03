@@ -5,9 +5,10 @@
 Gold per hour and an instance tracker for WoW Forever. Formerly part of **Nibbelz Loot**; on the first start it takes over your farm sessions, instance list and settings from it.
 
 ## Features
-- **Gold per hour**: a small window for farming sessions. Counts your loot and coins and shows vendor, AH and disenchant value, the most valuable item, gold per hour and a history of sessions.
+- **Gold per hour**: a small window for farming sessions. Counts your loot and coins, minus repairs and purchases, and shows vendor, AH and disenchant value, the most valuable item, XP and kills, gold per hour and a history of sessions. A gold goal shows the progress and the time left; the "Zones" tab shows where farming pays best.
 - **Instance tracker**: every dungeon and raid you enter, with time, gold and XP. Counts the limit of 5 dungeons per hour (account-wide, raids do not count) and shows when the next one is free. Coming back into the same instance counts once; resets are detected.
 - **Limit bar**: a small bar with just "2/5 Instances" and a countdown when full.
+- **Instance window**: the five places of the hour with their countdowns, a reset button that tells the group, gold looted per run. On-screen warning when the limit is full and when an instance is free again; the day limit (30 in 24 hours) too.
 - **AH prices** from TradeSkillMaster, Auctionator, Auctioneer or NaowhForever; disenchant value from TSM or Auctionator / NaowhForever.
 - Same window styles as Nibbelz Loot. Each feature can be switched off completely.
 
@@ -18,6 +19,9 @@ Gold per hour and an instance tracker for WoW Forever. Formerly part of **Nibbel
 | `/goldhour` or `/gph` | Gold per hour |
 | `/instances` or `/inst` | Instance list |
 | `/inst bar` | Limit bar on / off |
+| `/inst reset` | Reset the instances (outside, as group leader) |
+| `/gph goal 100` | Gold goal for the session (`0` = off) |
+| `/gph share` | Post the session to the group (`/gph share guild`: guild) |
 | `/nif minimap` | Minimap button on / off |
 | `/nif news` | What's new |
 | `/nif style` | Choose the window style |

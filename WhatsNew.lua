@@ -16,6 +16,23 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.1.0",
+        en = {
+            "Instances: the gold looted per instance works now (coins + item value, also while inside). /reload inside no longer starts a new entry.",
+            "Dying and running back is no longer a new instance. A reset is still noticed: the first enemy inside tells.",
+            "Instance window: the five places of the hour with their countdowns, a Reset button (also /inst reset) that tells the group.",
+            "Warnings on screen when the limit is full and when an instance is free again. The day limit (30 in 24 hours) is counted too.",
+            "Gold per hour: a gold goal (Options or /gph goal 100) with progress and time left. Repairs and purchases are taken off.",
+            "Gold per hour: XP and kills, a Zones tab, grey items at vendor value, right-click an item to not count it, right-click to post a session to the chat.",
+        },
+        de = {
+            "Instanzen: Das gelootete Gold pro Instanz funktioniert jetzt (Münzen + Itemwert, auch während du drin bist). /reload in der Instanz macht keinen neuen Eintrag mehr.",
+            "Sterben und Zurücklaufen ist keine neue Instanz mehr. Ein Reset wird trotzdem erkannt: Der erste Gegner drin verrät es.",
+            "Instanzfenster: die fünf Plätze der Stunde mit Countdown und ein Zurücksetzen-Button (auch /inst reset), der der Gruppe Bescheid gibt.",
+            "Warnungen auf dem Bildschirm, wenn das Limit voll ist und wenn eine Instanz wieder frei ist. Das Tageslimit (30 in 24 Stunden) wird mitgezählt.",
+            "Gold pro Stunde: ein Gold-Ziel (Optionen oder /gph goal 100) mit Fortschritt und Restzeit. Reparaturen und Einkäufe werden abgezogen.",
+            "Gold pro Stunde: XP und Kills, ein Gebiete-Tab, graue Items zum Händlerwert, Rechtsklick auf ein Item zählt es nicht mit, Rechtsklick postet eine Session in den Chat.",
+        } },
     { "1.0.1",
         en = {
             "Instance reset while you were logged out now counts: logging in inside counts as a new instance; when it turns out to be the same as before, it is merged back (\"Same instance as before\").",

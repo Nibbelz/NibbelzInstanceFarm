@@ -9,12 +9,12 @@ local max, min = math.max, math.min
 local Options = {}
 ns.Options = Options
 
-local W = 380
+local W = 560           -- wide enough for two columns of switches
 local PAD = 16
 local COL_W = (W - PAD * 2 - 8) / 2
 local BAR = 30          -- title bar
 local BOTTOM = 18       -- room for the resize grip
-local DEFAULT_H = 520
+local DEFAULT_H = 600
 
 local frame
 local controls = { flags = {} }
@@ -26,6 +26,7 @@ local function Apply()
     controls.ahSource:Update()
     controls.farmValue:Update()
     controls.farmAuto:SetChecked(o.farmAutoStart == true)
+    controls.farmGoal:SetValue(math.min(o.farmGoal or 0, 1000))
     controls.instBar:SetChecked(o.instBar == true)
     controls.titleSurname:SetChecked(o.titleSurname == true)
     controls.minimap:SetChecked(not o.minimapHide)
@@ -120,15 +121,38 @@ local function Build()
         y = 2
         sections[#sections + 1] = { key = key, header = header, arrow = arrow, body = body }
     end
+    -- Check boxes go two per row: the first waits for its partner (Check), any
+    -- other widget first places a waiting one alone (Flush).
+    local waiting
+    local Row
+    local function Flush()
+        if waiting then
+            local w = waiting
+            waiting = nil
+            Row({ w }, 2)
+        end
+    end
+    local function Check(cb)
+        if waiting then
+            local w = waiting
+            waiting = nil
+            Row({ w, cb })
+        else
+            waiting = cb
+        end
+    end
     local function EndSection()
+        Flush()
         sections[#sections].h = y + 6
     end
     local function Full(widget, h)
+        Flush()
         widget:SetPoint("TOPLEFT", PAD, -y)
         widget:SetPoint("TOPRIGHT", -PAD, -y)
         y = y + h
     end
-    local function Row(widgets, slots)
+    Row = function(widgets, slots)
+        if waiting then Flush() end
         for i, w in ipairs(widgets) do
             if i == 1 then
                 w:SetPoint("TOPLEFT", PAD, -y)
@@ -140,6 +164,7 @@ local function Build()
         y = y + 28
     end
     local function Note(text, h)
+        Flush()
         local fs = St.Text(body, 10)
         fs:SetPoint("TOPLEFT", PAD, -y)
         fs:SetPoint("RIGHT", body, "RIGHT", -PAD, 0)
@@ -155,7 +180,7 @@ local function Build()
             ns.db.opts[key] = on
             if onChange then onChange(on) end
         end)
-        Full(cb, 26)
+        Check(cb)
         controls.flags[#controls.flags + 1] = { box = cb, key = key }
         return cb
     end
@@ -220,15 +245,15 @@ local function Build()
         ns.db.opts.titleSurname = on or nil
         St.RefreshTitles()
     end)
-    Full(controls.titleSurname, 26)
+    Check(controls.titleSurname)
     controls.minimap = St.Checkbox(body, L["Show minimap button"], function(on)
         ns.Minimap:SetShown(on)
     end)
-    Full(controls.minimap, 26)
+    Check(controls.minimap)
     controls.whatsNew = St.Checkbox(body, L["Show what's new after an update"], function(on)
         ns.db.opts.whatsNewOff = (not on) or nil
     end)
-    Full(controls.whatsNew, 26)
+    Check(controls.whatsNew)
     Row({ Btn(L["What's new"], function() ns.WhatsNew:Show(true) end),
           Btn(L["Choose your style"], function() ns.StyleChoice:Show() end) })
     EndSection()
@@ -236,7 +261,6 @@ local function Build()
     -- Gold per hour: what the window shows, what "per hour" counts, auto start.
     local function RefreshFarm() ns.Farm:Refresh(true) end
     Section("farm", L["GOLD PER HOUR"])
-    Flag(L["Gold per hour on"], "farmOn", function(on) ns.Farm:SetEnabled(on) end)
     local BASIS = { { "best", "Best value" }, { "vendor", "Vendor value" }, { "ah", "AH value" }, { "de", "Disenchant value" } }
     controls.farmValue = St.Dropdown(body, COL_W * 2 + 8, 22, function()
         local cur = ns.db.opts.farmValue or "best"
@@ -257,39 +281,66 @@ local function Build()
         return items
     end)
     Full(controls.farmValue, 28)
+    Flag(L["Gold per hour on"], "farmOn", function(on) ns.Farm:SetEnabled(on) end)
+    controls.farmAuto = St.Checkbox(body, L["Start by itself when you loot"], function(on)
+        ns.db.opts.farmAutoStart = on
+    end)
+    Check(controls.farmAuto)
     Flag(L["Show money looted"], "farmShowMoney", RefreshFarm)
     Flag(L["Show vendor value"], "farmShowVendor", RefreshFarm)
     Flag(L["Show AH value"], "farmShowAH", RefreshFarm)
     Flag(L["Show disenchant value"], "farmShowDE", RefreshFarm)
     Flag(L["Show the most valuable item"], "farmShowBest", RefreshFarm)
     Flag(L["Show the number of items looted"], "farmShowCount", RefreshFarm)
-    controls.farmAuto = St.Checkbox(body, L["Start a session by itself when you loot"], function(on)
-        ns.db.opts.farmAutoStart = on
-    end)
-    Full(controls.farmAuto, 26)
+    Flag(L["Show XP and kills"], "farmShowXP", RefreshFarm)
+    local function Recount() ns.Farm:SettingsChanged() end
+    Flag(L["Subtract repairs and purchases"], "farmCosts", Recount)
+    Flag(L["Grey items: vendor value only"], "farmGreyVendor", Recount)
+    controls.farmGoal = St.Slider(body, L["Gold goal per session"], 0, 1000, 10,
+        function(v) return v > 0 and (v .. "g") or L["off"] end,
+        function(v)
+            ns.db.opts.farmGoal = v > 0 and v or nil
+            local s = ns.db.farm and ns.db.farm.session
+            if s then s.goalDone = nil end
+            RefreshFarm()
+        end)
+    Full(controls.farmGoal, 44)
+    Note(L["Higher goals: /gph goal 2500"], 20)
     local clearFarm = Btn(L["Delete farm history"], function()
         St.Confirm(L["Delete all farm sessions? This cannot be undone."], function() ns.Farm:ClearHistory() end)
     end)
     clearFarm.danger = true
     if clearFarm.Paint then clearFarm:Paint() end
-    Row({ Btn(L["Gold per hour"], function() ns.Farm:Toggle() end), clearFarm })
+    Row({ Btn(L["Gold per hour"], function() ns.Farm:Toggle() end),
+          Btn(L["Count all items again"], function()
+              ns.db.opts.farmIgnore = nil
+              Recount()
+          end),
+          clearFarm })
     EndSection()
 
     -- Instances: the tracker on / off, a chat line on entering, the small limit bar.
     Section("instances", L["INSTANCES"])
     Flag(L["Instance tracker on"], "instOn", function(on) ns.Instances:SetEnabled(on) end)
-    Flag(L["Chat message when you enter an instance"], "instMsg")
+    Flag(L["Chat line when you enter"], "instMsg")
+    Flag(L["Warning: limit full / free again"], "instAlerts")
+    Flag(L["Day limit (30 in 24 hours)"], "instDaily", function()
+        ns.Instances:Refresh(true)
+        ns.Instances.WatchFree()
+        ns.Notify()
+    end)
+    Flag(L["Tell the group about a reset"], "instResetMsg")
     controls.instBar = St.Checkbox(body, L["Show the instance limit bar"], function(on)
         ns.Instances:SetBarShown(on)
     end)
-    Full(controls.instBar, 26)
-    Note(L["5 dungeons per hour, account-wide: every character of the account counts. Raids do not count."], 34)
-    Row({ Btn(L["Instances"], function() ns.Instances:Toggle() end) }, 2)
+    Check(controls.instBar)
+    Note(L["5 dungeons per hour, account-wide: every character of the account counts. Raids do not count."], 22)
+    Row({ Btn(L["Instances"], function() ns.Instances:Toggle() end), Btn(L["Reset instances"], function() ns.Instances:Reset() end) })
     EndSection()
 
     local hint = St.Text(content, 10)
     hint:SetWordWrap(true)
-    hint:SetText("/nif   ·   /nif news   ·   /nif style   ·   /nif minimap   ·   /gph   ·   /inst   ·   /inst bar")
+    hint:SetText("/nif   ·   /nif news   ·   /nif style   ·   /nif minimap   ·   /gph   ·   /gph goal 100   ·   /gph share   ·   /inst   ·   /inst bar   ·   /inst reset")
     hint:SetTextColor(1, 1, 1, 0.35)
 
     Layout = function()
@@ -320,7 +371,7 @@ local function Build()
         hint:ClearAllPoints()
         hint:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -(cy + 4))
         hint:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
-        content:SetHeight(cy + 34)
+        content:SetHeight(cy + 46)
         local inner = width - PAD * 2
         for _, r in ipairs(rows) do
             local w = (inner - 8 * (r.slots - 1)) / r.slots

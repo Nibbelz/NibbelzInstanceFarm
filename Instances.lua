@@ -18,6 +18,8 @@ local IT = {}
 ns.Instances = IT
 
 local HOUR_LIMIT = 5      -- dungeons per hour (WoW Forever, like Classic)
+local DAY_LIMIT = 30      -- dungeons per 24 hours (Classic; can be switched off: opts.instDaily)
+IT.HOUR_LIMIT, IT.DAY_LIMIT = HOUR_LIMIT, DAY_LIMIT
 local KEEP = 100          -- entries kept: nothing is removed until there are more than 100,
                           -- then only the oldest one goes (no time limit, no reset clears it)
 local Plain = function(v, kind) return ns.Plain(v, kind) end
@@ -48,23 +50,30 @@ local cache = { changes = -1, untilT = 0 }
 local function Changed()
     IT.changes = IT.changes + 1
     ns.Notify()
+    if IT.WatchFree then IT.WatchFree() end
 end
 
+local function DailyOn() return ns.db.opts.instDaily ~= false end
+
 -- Dungeons in the last hour and the last 24 hours; seconds until the next one is
--- free (0 = now).
+-- free (0 = now): the hour limit, and the day limit when switched on.
+-- cache.slots: the times the dungeons of this hour count from, oldest first (the
+-- first one frees up first).
 function IT:Lockout()
     local now = time()
     if cache.changes ~= IT.changes or now >= cache.untilT then
-        local hour, day, oldest, nextChange = 0, 0, nil, now + 86400
+        local hour, day, nextChange = 0, 0, now + 86400
+        local slots, dayTimes = {}, {}
         for _, e in ipairs(List()) do
             if Counts(e) then
                 local t = CountTime(e)
                 if now - t < 86400 then
                     day = day + 1
+                    dayTimes[#dayTimes + 1] = t
                     nextChange = min(nextChange, t + 86400)
                     if now - t < 3600 then
                         hour = hour + 1
-                        oldest = oldest and min(oldest, t) or t   -- the one that frees up first
+                        slots[#slots + 1] = t
                         nextChange = min(nextChange, t + 3600)
                     end
                 elseif e.t < now - 86400 then
@@ -72,12 +81,25 @@ function IT:Lockout()
                 end
             end
         end
-        cache.hour, cache.day, cache.oldest = hour, day, oldest
+        table.sort(slots)
+        table.sort(dayTimes)
+        cache.hour, cache.day, cache.slots = hour, day, slots
+        -- Day limit full: the one that frees up a place is the (day - limit + 1)th oldest.
+        cache.dayFree = day >= DAY_LIMIT and dayTimes[day - DAY_LIMIT + 1] or nil
         cache.changes, cache.untilT = IT.changes, nextChange
     end
     local wait = 0
-    if cache.hour >= HOUR_LIMIT and cache.oldest then wait = max(0, cache.oldest + 3600 - now) end
+    if cache.hour >= HOUR_LIMIT and cache.slots[cache.hour - HOUR_LIMIT + 1] then
+        wait = max(0, cache.slots[cache.hour - HOUR_LIMIT + 1] + 3600 - now)
+    end
+    if DailyOn() and cache.dayFree then wait = max(wait, cache.dayFree + 86400 - now) end
     return cache.hour, cache.day, wait
+end
+
+-- The times this hour's dungeons count from, oldest first (do not change the table).
+function IT:Slots()
+    self:Lockout()
+    return cache.slots
 end
 
 local function Clock(secs)
@@ -89,12 +111,52 @@ IT.Clock = Clock
 
 -- "3/5 this hour" (red when full), with the wait when the limit is reached.
 function IT:LockoutText()
-    local hour, _, wait = self:Lockout()
+    local hour, day, wait = self:Lockout()
     local color = hour >= HOUR_LIMIT and "|cffff5544" or (hour >= HOUR_LIMIT - 1 and "|cffffbb33" or "|cff66dd66")
     local text = format("%s%d/%d|r %s", color, hour, HOUR_LIMIT, L["this hour"])
+    local dayText = self:DayText()
+    if dayText then text = text .. "  ·  " .. dayText end
     if wait > 0 then text = text .. "  ·  " .. format(L["next free in %s"], Clock(wait)) end
     return text
 end
+
+-- "27/30 today" once the day limit comes near (from 25), else nil.
+function IT:DayText()
+    if not DailyOn() then return nil end
+    local _, day = self:Lockout()
+    if day < DAY_LIMIT - 5 then return nil end
+    local color = day >= DAY_LIMIT and "|cffff5544" or "|cffffbb33"
+    return format("%s%d/%d|r %s", color, day, DAY_LIMIT, L["in 24 hours"])
+end
+
+-------------------------------------------------------------------------------
+--  Warnings: the limit is reached, a place is free again (opts.instAlerts)
+-------------------------------------------------------------------------------
+local function Alert(text)
+    if ns.db.opts.instMsg ~= false then ns.Print(text) end
+    if ns.db.opts.instAlerts == false then return end
+    if RaidNotice_AddMessage and RaidWarningFrame then
+        pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.8, b = 0 })
+    end
+    if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.RAID_WARNING or 8959) end
+end
+
+-- While the limit is full: a timer for the moment a place frees up.
+local freeTimer
+local function WatchFree()
+    if freeTimer then freeTimer:Cancel(); freeTimer = nil end
+    if not ns.db then return end
+    local _, _, wait = IT:Lockout()
+    if wait <= 0 then return end
+    freeTimer = C_Timer.NewTimer(wait + 1, function()
+        freeTimer = nil
+        if not IT:Enabled() then return end
+        local _, _, w = IT:Lockout()
+        if w > 0 then WatchFree() return end   -- still full (e.g. the day limit)
+        Alert(L["An instance is free again."] .. "  ·  " .. IT:LockoutText())
+    end)
+end
+IT.WatchFree = WatchFree
 
 -------------------------------------------------------------------------------
 --  Entering and leaving
@@ -119,9 +181,20 @@ local function Close(e)
 end
 
 local function Announce(e, again)
-    if ns.db.opts.instMsg == false then return end
-    local what = again and L["Back in %s"] or L["Entered %s"]
-    ns.Print(format(what, "|cffffffff" .. e.name .. "|r") .. "  ·  " .. IT:LockoutText())
+    cache.changes = -1   -- the new entry is not in the counts yet
+    if ns.db.opts.instMsg ~= false then
+        local what = again and L["Back in %s"] or L["Entered %s"]
+        ns.Print(format(what, "|cffffffff" .. e.name .. "|r") .. "  ·  " .. IT:LockoutText())
+    end
+    -- This one filled the limit: say so on screen, with the time the next is free.
+    if not again and Counts(e) then
+        local hour, _, wait = IT:Lockout()
+        if hour >= HOUR_LIMIT and ns.db.opts.instAlerts ~= false and RaidNotice_AddMessage and RaidWarningFrame then
+            local text = format(L["Instance limit reached: %d/%d"], hour, HOUR_LIMIT)
+            if wait > 0 then text = text .. "  ·  " .. format(L["next free in %s"], Clock(wait)) end
+            pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.8, b = 0 })
+        end
+    end
 end
 
 -- A new entry at the top of the list (money, level and XP now).
@@ -154,6 +227,14 @@ local function Enter(isReload, isLogin)
         current = last
         return
     end
+    -- A /reload also fires the logout event, which closed the entry a moment ago:
+    -- open it again (same instance, same character, closed seconds ago).
+    if isReload and last and last.id == id and last.char == me and last.left and time() - last.left < 120 and not last.reset then
+        last.left = nil
+        current = last
+        Changed()
+        return
+    end
     -- Logged in inside (also after a disconnect): the group may have reset the
     -- instance while you were offline, and the game tells you nothing. Like Nova
     -- Instance Tracker, this counts as a new instance; the first enemy or spell
@@ -166,6 +247,7 @@ local function Enter(isReload, isLogin)
         end
         current = NewEntry(name, id, Plain(diff, "number"), Plain(diffName, "string"), kind)
         if ns.db.opts.instMsg ~= false then
+            cache.changes = -1
             ns.Print(format(L["Logged in inside %s"], "|cffffffff" .. name .. "|r") .. "  ·  " .. IT:LockoutText())
         end
         Changed()
@@ -173,16 +255,24 @@ local function Enter(isReload, isLogin)
     end
     -- From one instance straight into another: close the old one first.
     if current and current.id ~= id then Close(current) end
-    -- Back within a few minutes after leaving the same instance with this character
-    -- (died and ran back, hopped out): probably the same entry. But it may have been
-    -- reset meanwhile: the first enemy or cast decides (CheckGUID), so this needs the
-    -- old instance's number. Without it, it is a new entry (and merged back if the
-    -- number turns out the same).
-    if last and last.id == id and last.char == me and last.uid and last.left and time() - last.left < 300 and not last.reset then
+    -- Back into the same instance with this character, after dying (released, ran
+    -- back as a ghost: up to an hour) or a quick hop out (5 minutes): probably the
+    -- same entry. But the group may have reset it meanwhile: when its number is
+    -- known, the first enemy inside decides (CheckGUID). After a death with the
+    -- number unknown it stays the same entry (a reset shows "X has been reset."
+    -- to the leader, which marks the entry); after a hop out it is a new entry,
+    -- merged back if the number turns out the same.
+    local away = last and last.left and time() - last.left
+    local ghostBack = away and last.ghostOut and away < 3600
+    local hopBack = away and last.uid and away < 300
+    if last and last.id == id and last.char == me and not last.reset and (ghostBack or hopBack) then
         last.prevLeft = last.left
-        last.checkUid = last.uid
-        last.uid = nil
+        if last.uid then
+            last.checkUid = last.uid
+            last.uid = nil
+        end
         last.left = nil
+        last.ghostOut = nil
         current = last
         Announce(last, true)
         Changed()
@@ -195,6 +285,9 @@ end
 
 local function Leave()
     if current then
+        -- Released after dying: the way back as a ghost is not a new instance.
+        local ok, dead = pcall(UnitIsDeadOrGhost, "player")
+        if ok and dead == true then current.ghostOut = true end
         -- Left again before an enemy told us which instance it was: keep it as the same.
         if current.checkUid then
             current.uid, current.checkUid, current.prevLeft = current.checkUid, nil, nil
@@ -205,10 +298,42 @@ local function Leave()
 end
 
 -------------------------------------------------------------------------------
+--  Loot inside: the coins you loot (also your share of the group's) and the items
+--  you loot with their value (like gold per hour: opts.farmValue, grey items at
+--  vendor value, items you chose not to count left out). Not the change of your
+--  money: repairs, purchases or the mail would hide what you looted.
+-------------------------------------------------------------------------------
+local LOOT_KEYS = { "coins", "items", "vendor", "value" }
+local function Inside() return current ~= nil and IT:Enabled() end
+ns.OnCoins(Inside, function(copper)
+    current.coins = (current.coins or 0) + copper
+    ns.Notify()
+end)
+ns.OnOwnLoot(Inside, function(link, count)
+    local e = current
+    ns.Farm.ItemInfo(link, function(id, info)
+        if ns.Farm.Ignored(id) then return end
+        e.items = (e.items or 0) + count
+        e.vendor = (e.vendor or 0) + (info.sell or 0) * count
+        e.value = (e.value or 0) + ns.ItemValue(info) * count
+        ns.Notify()
+    end)
+end)
+
+-- What an entry brought in: looted coins + item value. Entries from before 1.1.0
+-- only know the change of your money.
+local function Loot(e)
+    if e.coins or e.value then return (e.coins or 0) + (e.value or 0) end
+    return e.money and max(0, e.money) or 0
+end
+IT.Loot = Loot
+
+-------------------------------------------------------------------------------
 --  Same instance: the instance's own number in the enemies' GUIDs
 --  ("Creature-0-<server>-<map>-<instance>-<npc>-<spawn>") and in spell casts
---  ("Cast-<type>-<server>-<map>-<instance>-<spell>-<cast>"), also your own: any
---  spell you or the group cast inside tells it, no enemy needed.
+--  ("Cast-<type>-<server>-<map>-<instance>-<spell>-<cast>"). Only an enemy can say
+--  "a different instance" (a reset): a spell cast may only confirm "the same", so a
+--  cast with an odd number never splits an entry after dying or hopping out.
 -------------------------------------------------------------------------------
 local function CheckGUID(guid)
     local e = current
@@ -219,12 +344,14 @@ local function CheckGUID(guid)
     if kind ~= "Creature" and kind ~= "Cast" then return end
     uid = tonumber(uid)
     if not uid or uid <= 0 then return end
-    -- Came back after a short time: is it really the instance we were in?
+    local fromCast = kind == "Cast"
+    -- Came back (died, hopped out): is it really the instance we were in?
     if e.checkUid then
         if uid == e.checkUid then
             e.uid, e.checkUid, e.prevLeft = uid, nil, nil   -- yes: the same, counted once
             return
         end
+        if fromCast then return end   -- not sure: wait for an enemy
         -- No: it was reset meanwhile. The old entry ends where it ended, this is a new one.
         e.left, e.uid = e.prevLeft or time(), e.checkUid
         e.checkUid, e.prevLeft = nil, nil
@@ -243,12 +370,16 @@ local function CheckGUID(guid)
         -- The same instance as the entry before: merge, count once.
         prev.left = nil
         prev.money0 = prev.money0 or e.money0
+        for _, k in ipairs(LOOT_KEYS) do
+            if e[k] then prev[k] = (prev[k] or 0) + e[k] end
+        end
         tremove(list, 1)
         current = prev
         ns.Print(format(L["Same instance as before: %s counted once"], prev.name) .. "  ·  " .. IT:LockoutText())
         Changed()
         return
     end
+    if fromCast then return end   -- the number of a new entry comes from an enemy
     e.uid = uid
 end
 
@@ -277,13 +408,65 @@ local function OnSystem(text)
     for _, e in ipairs(List()) do
         if e.name == name and e.left and e.left > 0 then e.reset = true end
     end
+    -- Reset with the button or /inst reset: tell the group (once for all names).
+    if IT.resetAsked and GetTime() - IT.resetAsked < 5 then
+        IT.resetNames = IT.resetNames or {}
+        tinsert(IT.resetNames, name)
+        ns.Debounce("instReset", 1, function()
+            local names = table.concat(IT.resetNames or {}, ", ")
+            IT.resetNames, IT.resetAsked = nil, nil
+            if ns.db.opts.instResetMsg ~= false and IsInGroup() then
+                pcall(SendChatMessage, format(L["Instances reset: %s"], names), IsInRaid() and "RAID" or "PARTY")
+            end
+        end)
+    end
+end
+
+-- Reset the instances (the button in the list, /inst reset). Only outside, and in a
+-- group only as its leader: the game does the reset, its "X has been reset." line
+-- is then posted to the group (opts.instResetMsg).
+function IT:Reset()
+    if IsInInstance() then
+        ns.Print(L["Leave the instance first."])
+        return
+    end
+    if IsInGroup() and not UnitIsGroupLeader("player") then
+        ns.Print(L["Only the group leader can reset the instances."])
+        return
+    end
+    IT.resetAsked = GetTime()
+    ResetInstances()
 end
 
 -------------------------------------------------------------------------------
 --  Window
 -------------------------------------------------------------------------------
-local W, H = 460, 440
-local frame, list, head, sub, allBox
+local W, H = 460, 464
+local frame, list, head, sub, allBox, slotBar
+
+-- The five places of the hour: taken ones count down to when they are free again.
+local function PaintSlots()
+    if not slotBar then return end
+    local slots, now = IT:Slots(), time()
+    local r, g, b = St.Accent()
+    local n = #slots
+    if n >= HOUR_LIMIT then r, g, b = 1, 0.33, 0.27 elseif n == HOUR_LIMIT - 1 then r, g, b = 1, 0.73, 0.2 end
+    for i, box in ipairs(slotBar.boxes) do
+        -- Oldest first: the first box frees up first.
+        local t = slots[max(0, n - HOUR_LIMIT) + i]
+        if t then
+            box.fill:SetColorTexture(r, g, b, 0.35)
+            -- The one you are in counts only from when you leave it.
+            local inside = current and not (current.left and current.left > 0) and current.t == t
+            box.text:SetText(inside and L["inside"] or Clock(t + 3600 - now))
+            box.text:SetTextColor(1, 1, 1, 0.95)
+        else
+            box.fill:SetColorTexture(1, 1, 1, 0.05)
+            box.text:SetText(L["free"])
+            box.text:SetTextColor(1, 1, 1, 0.4)
+        end
+    end
+end
 
 local function Rows()
     local rows = {}
@@ -349,7 +532,22 @@ local function Make(l)
             GameTooltip:AddLine(L["You are still inside"], 0.4, 0.9, 0.4)
         end
         GameTooltip:AddDoubleLine(L["Time"], Clock(Duration(e)), 1, 1, 1, 1, 1, 1)
-        if e.money then GameTooltip:AddDoubleLine(L["Money looted"], ns.Money(max(0, e.money)), 1, 1, 1, 1, 1, 1) end
+        if e.coins or e.value then
+            GameTooltip:AddDoubleLine(L["Money looted"], ns.Money(e.coins or 0), 1, 1, 1, 1, 1, 1)
+            if (e.items or 0) > 0 then
+                GameTooltip:AddDoubleLine(format(L["Items looted (%d)"], e.items), ns.Money(e.value or 0), 1, 1, 1, 1, 1, 1)
+                if (e.vendor or 0) ~= (e.value or 0) then
+                    GameTooltip:AddDoubleLine("   " .. L["Vendor value"], ns.Money(e.vendor or 0), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+                end
+            end
+            GameTooltip:AddDoubleLine(L["Total"], ns.Money(Loot(e)), 1, 1, 1, 1, 1, 1)
+        elseif e.money then
+            GameTooltip:AddDoubleLine(L["Money change"], ns.Money(max(0, e.money)), 1, 1, 1, 1, 1, 1)
+        end
+        local secs = Duration(e)
+        if secs >= 60 and Loot(e) > 0 then
+            GameTooltip:AddDoubleLine(L["Gold per hour"], ns.Money(floor(Loot(e) * 3600 / secs)), 1, 1, 1, 1, 1, 1)
+        end
         if e.xp and e.xp > 0 then GameTooltip:AddDoubleLine(L["XP gained"], tostring(e.xp), 1, 1, 1, 1, 1, 1) end
         if e.levels then GameTooltip:AddDoubleLine(L["Levels gained"], tostring(e.levels), 1, 1, 1, 1, 1, 1) end
         if e.kind == "raid" then GameTooltip:AddLine(L["Raids do not count for the instance limit."], 0.6, 0.6, 0.6, true) end
@@ -385,10 +583,11 @@ local function Fill(row, item)
     local parts = { ns.DayLabel(e.t) .. " " .. ns.Clock(e.t), Clock(Duration(e)) }
     if ns.db.opts.instAll ~= false then parts[#parts + 1] = ns.ClassName(e.char, e.class) end
     row.sub:SetText(table.concat(parts, "  ·  "))
+    local loot = Loot(e)
     if open then
-        row.value:SetText("|cff66dd66" .. L["inside"] .. "|r")
+        row.value:SetText((loot > 0 and (ns.Money(loot) .. "  ") or "") .. "|cff66dd66" .. L["inside"] .. "|r")
     else
-        row.value:SetText(e.money and e.money > 0 and ns.Money(e.money) or "")
+        row.value:SetText(loot > 0 and ns.Money(loot) or "")
     end
 end
 
@@ -396,6 +595,7 @@ function IT:Refresh(keepOffset)
     if not (frame and frame:IsShown()) then return end
     local hour, day = self:Lockout()
     head:SetText(self:LockoutText())
+    PaintSlots()
     -- The limit is per account: every character of it counts, whatever the list shows.
     sub:SetText(L["Account-wide"] .. "  ·  " .. format(L["%d dungeons in the last 24 hours"], day)
         .. "   |cffffbb33*|r " .. L["counts this hour"])
@@ -425,6 +625,15 @@ local function Init()
     clear.danger = true
     if clear.Paint then clear:Paint() end
     clear:SetPoint("RIGHT", frame.close, "LEFT", -8, 0)
+    local reset = St.Button(frame.bar, L["Reset"], 80, 18, function() IT:Reset() end)
+    reset:SetPoint("RIGHT", clear, "LEFT", -6, 0)
+    reset:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(L["Reset all instances"], 1, 1, 1)
+        GameTooltip:AddLine(L["Outside only; in a group only as its leader. The group is told in the chat."], 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    reset:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
     head = St.Text(frame, 14)
     head:SetPoint("TOPLEFT", 12, -38)
@@ -438,11 +647,47 @@ local function Init()
         ns.db.opts.instAll = on
         IT:Refresh()
     end)
-    allBox:SetPoint("TOPLEFT", 8, -76)
+    -- The five places of this hour.
+    slotBar = CreateFrame("Frame", nil, frame)
+    slotBar:SetPoint("TOPLEFT", 12, -78)
+    slotBar:SetPoint("TOPRIGHT", -12, -78)
+    slotBar:SetHeight(18)
+    slotBar.boxes = {}
+    for i = 1, HOUR_LIMIT do
+        local box = CreateFrame("Frame", nil, slotBar)
+        box:SetHeight(18)
+        box.fill = St.Fill(box, { 1, 1, 1, 0.05 })
+        box.fill:SetAllPoints()
+        St.Border(box, 0.08)
+        box.text = St.Text(box, 10, "CENTER")
+        box.text:SetPoint("CENTER")
+        slotBar.boxes[i] = box
+    end
+    slotBar:SetScript("OnSizeChanged", function(self, w)
+        local bw = (w - (HOUR_LIMIT - 1) * 4) / HOUR_LIMIT
+        for i, box in ipairs(self.boxes) do
+            box:SetWidth(bw)
+            box:ClearAllPoints()
+            box:SetPoint("TOPLEFT", (i - 1) * (bw + 4), 0)
+        end
+    end)
+    slotBar:EnableMouse(true)
+    slotBar:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(L["The 5 places of this hour"])
+        for _, t in ipairs(IT:Slots()) do
+            GameTooltip:AddDoubleLine(format(L["counts from %s"], ns.Clock(t)), format(L["free at %s"], ns.Clock(t + 3600)), 1, 1, 1, 1, 1, 1)
+        end
+        GameTooltip:AddLine(L["A dungeon counts from the moment you leave it."], 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    slotBar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    allBox:SetPoint("TOPLEFT", 8, -100)
     allBox:SetWidth(200)
 
     local inset = CreateFrame("Frame", nil, frame)
-    inset:SetPoint("TOPLEFT", 8, -102)
+    inset:SetPoint("TOPLEFT", 8, -126)
     inset:SetPoint("BOTTOMRIGHT", -8, 8)
     local bg = St.Fill(inset, St.INSET)
     bg:SetAllPoints()
@@ -459,6 +704,7 @@ local function Init()
     local function Tick()
         local hour = IT:Lockout()
         head:SetText(IT:LockoutText())
+        PaintSlots()
         if current or hour ~= lastHour then list:Refresh() end
         lastHour = hour
     end
@@ -508,10 +754,10 @@ local SEG_W, SEG_H, GAP = 22, 6, 3
 
 local function PaintBar()
     if not bar then return end
-    local hour, _, wait = IT:Lockout()
+    local hour, day, wait = IT:Lockout()
     -- Nothing changed since the last paint (same count, no countdown running): done.
-    if bar.lastHour == hour and wait == 0 and bar.lastWait == 0 then return end
-    bar.lastHour, bar.lastWait = hour, wait
+    if bar.lastHour == hour and bar.lastDay == day and wait == 0 and bar.lastWait == 0 then return end
+    bar.lastHour, bar.lastDay, bar.lastWait = hour, day, wait
     local full = hour >= HOUR_LIMIT
     local r, g, b = St.Accent()
     if full then r, g, b = 1, 0.33, 0.27 elseif hour == HOUR_LIMIT - 1 then r, g, b = 1, 0.73, 0.2 end
@@ -519,6 +765,8 @@ local function PaintBar()
         if i <= hour then seg:SetColorTexture(r, g, b, 0.95) else seg:SetColorTexture(1, 1, 1, 0.12) end
     end
     local text = format("%d/%d %s", min(hour, HOUR_LIMIT), HOUR_LIMIT, L["Instances"])
+    local dayText = IT:DayText()
+    if dayText then text = text .. "  " .. dayText end
     if wait > 0 then text = text .. "  |cffff7766" .. format(L["next free in %s"], Clock(wait)) .. "|r" end
     bar.text:SetText(text)
     bar:SetWidth(max(HOUR_LIMIT * (SEG_W + GAP) - GAP + 16, bar.text:GetStringWidth() + 16))
@@ -677,6 +925,7 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
             end
             WatchGUIDs(current ~= nil and not current.uid)
             IT:Refresh(true)
+            WatchFree()   -- full: a message when a place is free again
             -- The bar, if switched on: shown after login, repainted on every zone change.
             if IT:BarShown() then IT:SetBarShown(true) end
         end)

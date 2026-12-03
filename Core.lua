@@ -155,6 +155,94 @@ function ns.ParseCoins(msg)
     return found and total or nil
 end
 
+-- 12g 34s 5c as plain text (chat messages cannot carry the coin icons).
+function ns.MoneyPlain(copper)
+    copper = floor(copper or 0)
+    local g, s, c = floor(copper / 10000), floor(copper / 100) % 100, copper % 100
+    if g > 0 then return format("%dg %ds", g, s) end
+    if s > 0 then return format("%ds %dc", s, c) end
+    return c .. "c"
+end
+
+-------------------------------------------------------------------------------
+--  What you loot and spend, shared by gold per hour and the instance tracker.
+--  ns.OnOwnLoot(want, fn(link, count)), ns.OnCoins(want, fn(copper)),
+--  ns.OnSpend(want, fn(copper)): want() says whether the listener wants it now;
+--  when nobody wants anything, the chat lines are not read at all.
+--  Spend: money that goes away while a merchant is open (repairs, purchases).
+-------------------------------------------------------------------------------
+local lootFns, coinFns, spendFns = {}, {}, {}
+function ns.OnOwnLoot(want, fn) lootFns[#lootFns + 1] = { want, fn } end
+function ns.OnCoins(want, fn) coinFns[#coinFns + 1] = { want, fn } end
+function ns.OnSpend(want, fn) spendFns[#spendFns + 1] = { want, fn } end
+
+local function Wanted(fns)
+    for i = 1, #fns do
+        if fns[i][1]() then return true end
+    end
+    return false
+end
+local function Dispatch(fns, a, b)
+    for i = 1, #fns do
+        if fns[i][1]() then fns[i][2](a, b) end
+    end
+end
+
+local lootPatterns = {}
+local function AddLootPattern(global, hasCount)
+    local text = _G[global]
+    if type(text) ~= "string" then return end
+    local p = text:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%%d*%%?%$?s", "(.+)"):gsub("%%%d*%%?%$?d", "(%%d+)")
+    lootPatterns[#lootPatterns + 1] = { "^" .. p .. "$", hasCount }
+end
+AddLootPattern("LOOT_ITEM_SELF_MULTIPLE", true)
+AddLootPattern("LOOT_ITEM_SELF", false)
+
+-- Your own loot line ("You receive loot: [item]x2."): link and count, else nil.
+local function OwnLoot(text)
+    text = Plain(text, "string")
+    if not text then return nil end
+    for _, p in ipairs(lootPatterns) do
+        local link, count = text:match(p[1])
+        if link and link:find("|Hitem:", 1, true) then return link, p[2] and tonumber(count) or 1 end
+    end
+end
+
+-- Coins: the money line, or (when it cannot be read in a fight) the next rise of your money.
+local lastMoney, pendingUntil, merchantOpen = nil, 0, false
+local lootEvents = CreateFrame("Frame")
+for _, e in ipairs({ "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "PLAYER_MONEY", "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_LOGIN" }) do
+    lootEvents:RegisterEvent(e)
+end
+lootEvents:SetScript("OnEvent", function(_, event, text)
+    if not ns.db then return end
+    if event == "CHAT_MSG_LOOT" then
+        if not Wanted(lootFns) then return end
+        local link, count = OwnLoot(text)
+        if link then Dispatch(lootFns, link, count) end
+    elseif event == "CHAT_MSG_MONEY" then
+        if not Wanted(coinFns) then return end
+        local copper = Plain(text, "string") and ns.ParseCoins(text)
+        if copper and copper > 0 then Dispatch(coinFns, copper) else pendingUntil = GetTime() + 2 end
+    elseif event == "PLAYER_MONEY" then
+        local now = GetMoney()
+        local delta = lastMoney and (now - lastMoney) or 0
+        lastMoney = now
+        if delta > 0 and GetTime() < pendingUntil then
+            pendingUntil = 0
+            Dispatch(coinFns, delta)
+        elseif delta < 0 and merchantOpen then
+            Dispatch(spendFns, -delta)
+        end
+    elseif event == "MERCHANT_SHOW" then
+        merchantOpen = true
+    elseif event == "MERCHANT_CLOSED" then
+        merchantOpen = false
+    elseif event == "PLAYER_LOGIN" then
+        lastMoney = GetMoney()
+    end
+end)
+
 -- Auction house prices. Each source: available() and price(itemID, link) -> copper or nil.
 -- "auto" asks them in this order and takes the first price found.
 local function Num(ok, v)
@@ -355,13 +443,25 @@ end
 
 SLASH_NIBBELZINSTANCEFARMGPH1 = "/goldhour"
 SLASH_NIBBELZINSTANCEFARMGPH2 = "/gph"
-SlashCmdList.NIBBELZINSTANCEFARMGPH = function() ns.Farm:Toggle() end
+SlashCmdList.NIBBELZINSTANCEFARMGPH = function(msg)
+    local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if cmd == "goal" then
+        ns.Farm:SetGoal(arg)        -- /gph goal 100: gold goal (0 = off)
+    elseif cmd == "share" then
+        ns.Farm:Share(arg)          -- /gph share [guild]: post the session
+    else
+        ns.Farm:Toggle()
+    end
+end
 
 SLASH_NIBBELZINSTANCEFARMINST1 = "/instances"
 SLASH_NIBBELZINSTANCEFARMINST2 = "/inst"
 SlashCmdList.NIBBELZINSTANCEFARMINST = function(msg)
-    if (msg or ""):lower():match("^%s*bar") then
+    local cmd = (msg or ""):lower():match("^%s*(%S*)")
+    if cmd == "bar" then
         ns.Instances:SetBarShown(not ns.Instances:BarShown())   -- /inst bar: the small limit bar on / off
+    elseif cmd == "reset" then
+        ns.Instances:Reset()                                    -- /inst reset: reset the instances
     else
         ns.Instances:Toggle()
     end

@@ -1,5 +1,30 @@
 # Nibbelz Instance Farm
 
+## 1.1.0
+
+### Instance tracker
+- **Gold looted per instance works now.** It counts the coins you loot (also your share of the group's) and the value of the items you loot, like gold per hour. Before, it took the change of your money, which repairs, purchases or a `/reload` inside spoiled. Shown in the list (also while you are inside) and in the tooltip with gold per hour for the run.
+- **`/reload` inside** no longer starts a new entry: the entry of the instance goes on.
+- **Dying no longer counts as a new instance.** Released and ran back as a ghost (up to an hour): it is the same entry ("Back in Scholomance"). Was the instance reset meanwhile, the first enemy inside shows it (its instance number differs) and it becomes a new entry; the leader's "has been reset" line counts too.
+- Only enemies can say "a different instance": spell casts may only confirm the same one, so they no longer split an entry by mistake.
+- **The five places**: the instance window shows the five places of this hour, each counting down to when it is free again (hover for the times).
+- **Warnings on screen**: when an instance fills the limit ("Instance limit reached: 5/5 · next free in 52:10") and when a place is free again, with a sound. Can be switched off.
+- **Day limit**: 30 dungeons in 24 hours (like Classic) is counted too and shown from 25 on ("27/30 in 24 hours"), on the bar as well. Can be switched off in the options.
+- **Reset button** in the instance window (and `/inst reset`): resets the instances, outside only and in a group only as its leader, and tells the group in the chat ("Instances reset: Scholomance"). The chat line can be switched off.
+- The chat line on entering now shows the count with the new instance in it.
+
+### Gold per hour
+- **Gold goal**: set one in the options or with `/gph goal 100`. The window shows the progress, a thin bar and the time left at the current pace; a message and a sound when it is reached.
+- **Real profit**: repairs and purchases at merchants during the session are taken off (can be switched off).
+- **Grey items** count with their vendor value only (can be switched off).
+- **Don't count an item**: right-click it in the items list. "Count all items again" in the options.
+- **XP and kills**: XP gained, XP per hour and kills (that gave XP) in the window and the history.
+- **Zones** tab: the history summed up per zone, best gold per hour first.
+- **Post to chat**: right-click the stats (running session) or a session in the history to post it to the group or guild chat; also `/gph share` and `/gph share guild`.
+
+### Options
+- The switches sit in two columns, so the window is wider but much less tall; shorter labels.
+
 ## 1.0.1 (fix)
 
 - **Instance reset while you were logged out now counts.** Logged out inside, the group resets the instance, you log in again inside the new one: this was taken as the same instance and not counted. Now, like Nova Instance Tracker, logging in inside always counts as a new instance ("Logged in inside Scholomance · 4/5 this hour"). As soon as the instance's number is known and it is the same as before, the two entries are merged again ("Same instance as before: counted once").
