@@ -1,5 +1,21 @@
 # Nibbelz Instance Farm
 
+## 1.2.0
+
+### Gold per hour in instances
+- New option (off by default) "Instances: ask to start, save on reset": entering a new instance asks "Start gold per hour for Scholomance?" (not when a session runs already, not after dying or a `/reload`). When the instance is reset (by you, or by the group leader), the session is saved to the history and ended, so each run is its own session.
+
+### Instance tracker
+- **Which instance frees up when**: the five places in the instance window show the dungeon and its countdown; every entry that still counts shows "free in 32:10" in the list. The tooltips of the places, the limit bar and the minimap button list the active dungeons with the time they free up.
+
+Checked against Nova Instance Tracker again.
+- **Resets by the group leader reach the whole group.** The game shows "X has been reset." only to the leader; now the leader's Nibbelz Instance Farm tells the others' (addon message), and a "[NIT] X has been reset." line from a leader with Nova Instance Tracker counts too. So a member who died, was outside or logged out knows the next run is a new instance ("Scholomance was reset by the group leader (Anna).").
+- "Cannot reset X. There are players still inside" counts as a reset too, like in Nova: it is reset for everyone outside.
+- The group chat line on a reset now comes for every reset by you as the leader (not only with the button), and not when Nova Instance Tracker is loaded (it posts its own).
+- "You have entered too many instances recently": the chat shows what the tracker counts and when the next one is free.
+- **Day limit off by default**: WoW Forever has none (Nova Instance Tracker counts none there either). It can still be switched on in the options.
+- Lighter: spell casts are only listened to when they can confirm "the same instance" (after dying or hopping out), not in every new instance.
+
 ## 1.1.0
 
 ### Instance tracker

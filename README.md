@@ -5,10 +5,10 @@
 Gold per hour and an instance tracker for WoW Forever. Formerly part of **Nibbelz Loot**; on the first start it takes over your farm sessions, instance list and settings from it.
 
 ## Features
-- **Gold per hour**: a small window for farming sessions. Counts your loot and coins, minus repairs and purchases, and shows vendor, AH and disenchant value, the most valuable item, XP and kills, gold per hour and a history of sessions. A gold goal shows the progress and the time left; the "Zones" tab shows where farming pays best.
+- **Gold per hour**: a small window for farming sessions. Counts your loot and coins, minus repairs and purchases, and shows vendor, AH and disenchant value, the most valuable item, XP and kills, gold per hour and a history of sessions. A gold goal shows the progress and the time left; the "Zones" tab shows where farming pays best. Optionally (off by default) it asks to start when you enter an instance and saves the session when the instance is reset.
 - **Instance tracker**: every dungeon and raid you enter, with time, gold and XP. Counts the limit of 5 dungeons per hour (account-wide, raids do not count) and shows when the next one is free. Coming back into the same instance counts once; resets are detected.
 - **Limit bar**: a small bar with just "2/5 Instances" and a countdown when full.
-- **Instance window**: the five places of the hour with their countdowns, a reset button that tells the group, gold looted per run. On-screen warning when the limit is full and when an instance is free again; the day limit (30 in 24 hours) too.
+- **Instance window**: the five places of the hour with their countdowns, a reset button that tells the group, gold looted per run. On-screen warning when the limit is full and when an instance is free again; optionally a day limit (30 in 24 hours, off: WoW Forever has none).
 - **AH prices** from TradeSkillMaster, Auctionator, Auctioneer or NaowhForever; disenchant value from TSM or Auctionator / NaowhForever.
 - Same window styles as Nibbelz Loot. Each feature can be switched off completely.
 

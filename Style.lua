@@ -467,7 +467,15 @@ local function ForeverButton(parent, label, w, h, onClick)
     function b:Paint()
         -- Selected = pressed look; the template colours the text itself (gold / white).
         self:SetButtonState(self.active and "PUSHED" or "NORMAL", self.active)
-        if self.danger then self.text:SetTextColor(1, 0.4, 0.35, 1) end
+        if self.danger then
+            self.text:SetTextColor(1, 0.4, 0.35, 1)
+            self.redText = true
+        elseif self.redText then
+            -- Was a dangerous action before (the shared yes / no box): gold again.
+            local c = NORMAL_FONT_COLOR
+            self.text:SetTextColor(c and c.r or 1, c and c.g or 0.82, c and c.b or 0, 1)
+            self.redText = nil
+        end
     end
     function b:SetActive(on)
         self.active = on and true or false
@@ -1037,9 +1045,10 @@ function St.Slider(parent, label, minV, maxV, step, fmt, onChange)
 end
 
 -- A yes / no question in the addon's own style (Blizzard's popups get reskinned
--- or taken over by other addons). St.Confirm(text, onYes)
+-- or taken over by other addons). St.Confirm(text, onYes[, safe])
+-- safe: "Yes" is not painted as a dangerous action (red).
 local confirm
-function St.Confirm(text, onYes)
+function St.Confirm(text, onYes, safe)
     if not confirm then
         confirm = CreateFrame("Frame", "NibbelzInstanceFarmConfirm", UIParent)
         confirm:SetSize(360, 130)
@@ -1058,14 +1067,14 @@ function St.Confirm(text, onYes)
             confirm:Hide()
             if confirm.onYes then confirm.onYes() end
         end)
-        confirm.yes.danger = true
-        confirm.yes:Paint()
         confirm.yes:SetPoint("BOTTOMLEFT", 16, 14)
         confirm.no = St.Button(confirm, NO or "No", 140, 26, function() confirm:Hide() end)
         confirm.no:SetPoint("BOTTOMRIGHT", -16, 14)
         confirm:Hide()
         tinsert(UISpecialFrames, "NibbelzInstanceFarmConfirm")
     end
+    confirm.yes.danger = not safe
+    confirm.yes:Paint()
     confirm.text:SetText(text)
     confirm.onYes = onYes
     confirm:Show()

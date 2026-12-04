@@ -90,7 +90,7 @@ local DE = {
     ["per hour counts coins + %s"] = "pro Stunde zählt Münzen + %s",
     ["raid"] = "Raid",
     ["this hour"] = "diese Stunde",
-    ["5 dungeons per hour, account-wide: every character of the account counts. Raids do not count."] = "5 Dungeons pro Stunde, accountweit: jeder Charakter des Accounts zählt mit. Raids zählen nicht.",
+    ["5 dungeons per hour, account-wide: every character of the account counts. Raids do not count. WoW Forever has no day limit."] = "5 Dungeons pro Stunde, accountweit: jeder Charakter des Accounts zählt mit. Raids zählen nicht. WoW Forever hat kein Tageslimit.",
     ["Gold per hour and the instance list were taken over from Nibbelz Loot."] = "Gold pro Stunde und die Instanzliste wurden aus Nibbelz Loot übernommen.",
     ["Gold per hour is switched off (/nif)."] = "Gold pro Stunde ist ausgeschaltet (/nif).",
     ["The instance tracker is switched off (/nif)."] = "Der Instanz-Tracker ist ausgeschaltet (/nif).",
@@ -171,6 +171,17 @@ local DE = {
     ["in 24 hours"] = "in 24 Stunden",
     ["not counted"] = "nicht gezählt",
     ["reached"] = "erreicht",
+    ["Too many instances."] = "Zu viele Instanzen.",
+    ["%s was reset by the group leader (%s)."] = "%s wurde vom Gruppenleiter zurückgesetzt (%s).",
+    -- 1.2.0
+    ["Instances: ask to start, save on reset"] = "Instanz: Start fragen, Reset speichert",
+    ["Start gold per hour for %s?"] = "Gold pro Stunde für %s starten?",
+    ["Gold per hour started: %s"] = "Gold pro Stunde gestartet: %s",
+    ["%s was reset: gold per hour saved and ended."] = "%s wurde zurückgesetzt: Gold pro Stunde gespeichert und beendet.",
+    ["free in %s"] = "frei in %s",
+    ["free in %s (%s)"] = "frei in %s (%s)",
+    ["counts from leaving"] = "zählt ab Verlassen",
+    ["No dungeon counts right now."] = "Gerade zählt kein Dungeon.",
 }
 
 local strings = (GetLocale() == "deDE") and DE or {}

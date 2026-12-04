@@ -18,7 +18,8 @@ local IT = {}
 ns.Instances = IT
 
 local HOUR_LIMIT = 5      -- dungeons per hour (WoW Forever, like Classic)
-local DAY_LIMIT = 30      -- dungeons per 24 hours (Classic; can be switched off: opts.instDaily)
+local DAY_LIMIT = 30      -- dungeons per 24 hours: not on WoW Forever (Nova Instance Tracker counts
+                          -- none there either), so only when switched on (opts.instDaily)
 IT.HOUR_LIMIT, IT.DAY_LIMIT = HOUR_LIMIT, DAY_LIMIT
 local KEEP = 100          -- entries kept: nothing is removed until there are more than 100,
                           -- then only the oldest one goes (no time limit, no reset clears it)
@@ -53,7 +54,7 @@ local function Changed()
     if IT.WatchFree then IT.WatchFree() end
 end
 
-local function DailyOn() return ns.db.opts.instDaily ~= false end
+local function DailyOn() return ns.db.opts.instDaily == true end
 
 -- Dungeons in the last hour and the last 24 hours; seconds until the next one is
 -- free (0 = now): the hour limit, and the day limit when switched on.
@@ -100,6 +101,39 @@ end
 function IT:Slots()
     self:Lockout()
     return cache.slots
+end
+
+-- The dungeons that take a place this hour, the one that frees up first first:
+-- { e = entry, free = time it frees up, inside = still inside (counts from leaving) }.
+function IT:Active()
+    local now, out = time(), {}
+    for _, e in ipairs(List()) do
+        if Counts(e) then
+            local t = CountTime(e)
+            if now - t < 3600 then
+                out[#out + 1] = { e = e, free = t + 3600, inside = not (e.left and e.left > 0) }
+            elseif e.t < now - 86400 then
+                break
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.free < b.free end)
+    return out
+end
+
+-- Tooltip lines: each active dungeon and when it frees up.
+function IT:AddActiveLines(tip)
+    local active, now = self:Active(), time()
+    if #active == 0 then
+        tip:AddLine(L["No dungeon counts right now."], 0.6, 0.6, 0.6)
+        return
+    end
+    for _, a in ipairs(active) do
+        local left = a.e.name .. "  |cff9a9a9a" .. Ambiguate(a.e.char or "?", "short") .. "|r"
+        local right = a.inside and ("|cff66dd66" .. L["inside"] .. "|r")
+            or format(L["free in %s (%s)"], IT.Clock(a.free - now), ns.Clock(a.free))   -- IT.Clock: defined below
+        tip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1)
+    end
 end
 
 local function Clock(secs)
@@ -279,7 +313,10 @@ local function Enter(isReload, isLogin)
         return
     end
     current = NewEntry(name, id, Plain(diff, "number"), Plain(diffName, "string"), kind)
-    if not isReload then Announce(current) end
+    if not isReload then
+        Announce(current)
+        ns.Farm:AskInstance(name)   -- opts.farmInstance: "Start gold per hour?"
+    end
     Changed()
 end
 
@@ -393,33 +430,95 @@ local function CheckUnit(unit)
     if ok2 then CheckGUID(guid) end
 end
 
--- "X has been reset." (the game's own line): the instances before count as reset,
--- so going in again is a new instance even with the same number.
-local resetPattern
+-- The game's lines about resets ("X has been reset.") and about the limit. Like
+-- Nova Instance Tracker: "Cannot reset X. There are players still inside" also
+-- resets it for everyone outside. The entries of that instance count as reset, so
+-- going in again is a new instance even with the same number.
+local PREFIX = "NibbelzIF"
+if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
+
+local function Pattern(f)
+    if type(f) ~= "string" then return nil end
+    return "^" .. f:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%s", "(.+)") .. "$"
+end
+local resetPatterns, novaPattern
+
+local function MarkReset(name)
+    local any = false
+    for _, e in ipairs(List()) do
+        if e.name == name and e.left and e.left > 0 and not e.reset then
+            e.reset = true
+            any = true
+        end
+    end
+    return any
+end
+
+-- Reset by this character as the group leader: tell the group's addons (they may
+-- not see the game's line), and the chat when switched on (opts.instResetMsg).
+-- Not in the chat when Nova Instance Tracker is loaded: it posts its own line.
+local function TellGroup(name)
+    if not (IsInGroup() and UnitIsGroupLeader("player")) then return end
+    local chat = IsInRaid() and "RAID" or "PARTY"
+    if C_ChatInfo and C_ChatInfo.SendAddonMessage then pcall(C_ChatInfo.SendAddonMessage, PREFIX, "R:" .. name, chat) end
+    IT.resetNames = IT.resetNames or {}
+    tinsert(IT.resetNames, name)
+    ns.Debounce("instReset", 1, function()
+        local names = table.concat(IT.resetNames or {}, ", ")
+        IT.resetNames = nil
+        local nova = (C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded)("NovaInstanceTracker")
+        if ns.db.opts.instResetMsg ~= false and not nova and IsInGroup() then
+            pcall(SendChatMessage, format(L["Instances reset: %s"], names), IsInRaid() and "RAID" or "PARTY")
+        end
+    end)
+end
+
 local function OnSystem(text)
     text = Plain(text, "string")
     if not text then return end
-    if not resetPattern then
-        local f = INSTANCE_RESET_SUCCESS or "%s has been reset."
-        resetPattern = "^" .. f:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%s", "(.+)") .. "$"
+    if not resetPatterns then
+        resetPatterns = { Pattern(INSTANCE_RESET_SUCCESS or "%s has been reset."), Pattern(INSTANCE_RESET_FAILED) }
     end
-    local name = text:match(resetPattern)
-    if not name then return end
-    for _, e in ipairs(List()) do
-        if e.name == name and e.left and e.left > 0 then e.reset = true end
+    for _, p in ipairs(resetPatterns) do
+        local name = text:match(p)
+        if name then
+            MarkReset(name)
+            TellGroup(name)
+            ns.Farm:InstanceReset(name)   -- opts.farmInstance: save and end the session
+            return
+        end
     end
-    -- Reset with the button or /inst reset: tell the group (once for all names).
-    if IT.resetAsked and GetTime() - IT.resetAsked < 5 then
-        IT.resetNames = IT.resetNames or {}
-        tinsert(IT.resetNames, name)
-        ns.Debounce("instReset", 1, function()
-            local names = table.concat(IT.resetNames or {}, ", ")
-            IT.resetNames, IT.resetAsked = nil, nil
-            if ns.db.opts.instResetMsg ~= false and IsInGroup() then
-                pcall(SendChatMessage, format(L["Instances reset: %s"], names), IsInRaid() and "RAID" or "PARTY")
-            end
-        end)
+    -- The game refused to let you in: show what the tracker counts.
+    if TRANSFER_ABORT_TOO_MANY_INSTANCES and text:find(TRANSFER_ABORT_TOO_MANY_INSTANCES, 1, true) then
+        ns.Print(L["Too many instances."] .. "  ·  " .. IT:LockoutText())
     end
+end
+
+-- A reset by the group leader, from our addon (addon message) or from Nova
+-- Instance Tracker ("[NIT] X has been reset." in the group chat).
+local function ResetByLeader(name, who)
+    if MarkReset(name) and ns.db.opts.instMsg ~= false then
+        ns.Print(format(L["%s was reset by the group leader (%s)."], "|cffffffff" .. name .. "|r", who or "?"))
+    end
+    ns.Farm:InstanceReset(name)
+end
+
+local function OnGroupChat(text, sender)
+    text = Plain(text, "string")
+    if not (text and text:find("^%[NIT%] ")) then return end
+    if not novaPattern then novaPattern = Pattern(INSTANCE_RESET_SUCCESS or "%s has been reset.") end
+    local name = novaPattern and text:sub(7):match(novaPattern)
+    if name then ResetByLeader(name, Plain(sender, "string") and Ambiguate(sender, "short")) end
+end
+
+local function OnAddonMessage(prefix, text, sender)
+    if Plain(prefix, "string") ~= PREFIX then return end
+    text, sender = Plain(text, "string"), Plain(sender, "string")
+    if not (text and sender) then return end
+    local who = Ambiguate(sender, "short")
+    if who == UnitName("player") then return end
+    local name = text:match("^R:(.+)$")
+    if name then ResetByLeader(name, who) end
 end
 
 -- Reset the instances (the button in the list, /inst reset). Only outside, and in a
@@ -434,34 +533,34 @@ function IT:Reset()
         ns.Print(L["Only the group leader can reset the instances."])
         return
     end
-    IT.resetAsked = GetTime()
     ResetInstances()
 end
 
 -------------------------------------------------------------------------------
 --  Window
 -------------------------------------------------------------------------------
-local W, H = 460, 464
+local W, H = 460, 478
 local frame, list, head, sub, allBox, slotBar
 
--- The five places of the hour: taken ones count down to when they are free again.
+-- The five places of the hour: each taken one shows its dungeon and counts down
+-- to when it is free again (the first box frees up first).
 local function PaintSlots()
     if not slotBar then return end
-    local slots, now = IT:Slots(), time()
+    local active, now = IT:Active(), time()
     local r, g, b = St.Accent()
-    local n = #slots
+    local n = #active
     if n >= HOUR_LIMIT then r, g, b = 1, 0.33, 0.27 elseif n == HOUR_LIMIT - 1 then r, g, b = 1, 0.73, 0.2 end
     for i, box in ipairs(slotBar.boxes) do
-        -- Oldest first: the first box frees up first.
-        local t = slots[max(0, n - HOUR_LIMIT) + i]
-        if t then
+        local a = active[max(0, n - HOUR_LIMIT) + i]
+        if a then
             box.fill:SetColorTexture(r, g, b, 0.35)
+            box.name:SetText(a.e.name)
             -- The one you are in counts only from when you leave it.
-            local inside = current and not (current.left and current.left > 0) and current.t == t
-            box.text:SetText(inside and L["inside"] or Clock(t + 3600 - now))
+            box.text:SetText(a.inside and ("|cff66dd66" .. L["inside"] .. "|r") or Clock(a.free - now))
             box.text:SetTextColor(1, 1, 1, 0.95)
         else
             box.fill:SetColorTexture(1, 1, 1, 0.05)
+            box.name:SetText("")
             box.text:SetText(L["free"])
             box.text:SetTextColor(1, 1, 1, 0.4)
         end
@@ -493,10 +592,13 @@ local function Make(l)
     row.title:SetPoint("RIGHT", row, "RIGHT", -110, 0)
     row.sub = St.Text(row, 10)
     row.sub:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -3)
-    row.sub:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    row.sub:SetPoint("RIGHT", row, "RIGHT", -104, 0)
     row.sub:SetTextColor(1, 1, 1, 0.55)
     row.value = St.Text(row, 11, "RIGHT")
     row.value:SetPoint("TOPRIGHT", -8, -4)
+    -- Still takes a place this hour: when it frees up.
+    row.timer = St.Text(row, 10, "RIGHT")
+    row.timer:SetPoint("TOPRIGHT", row.value, "BOTTOMRIGHT", 0, -3)
     row.empty = St.Text(row, 11, "CENTER")
     row.empty:SetPoint("CENTER")
     row.empty:SetTextColor(1, 1, 1, 0.45)
@@ -568,6 +670,7 @@ local function Fill(row, item)
     row.title:SetShown(not item.empty)
     row.sub:SetShown(not item.empty)
     row.value:SetShown(not item.empty)
+    row.timer:SetShown(not item.empty)
     row.sep:SetShown(not item.empty)
     if item.empty then
         row.empty:SetText(L["No instances yet"])
@@ -588,6 +691,13 @@ local function Fill(row, item)
         row.value:SetText((loot > 0 and (ns.Money(loot) .. "  ") or "") .. "|cff66dd66" .. L["inside"] .. "|r")
     else
         row.value:SetText(loot > 0 and ns.Money(loot) or "")
+    end
+    if counts and not open then
+        row.timer:SetText("|cffffbb33" .. format(L["free in %s"], Clock(CountTime(e) + 3600 - time())) .. "|r")
+    elseif counts then
+        row.timer:SetText("|cff9a9a9a" .. L["counts from leaving"] .. "|r")
+    else
+        row.timer:SetText("")
     end
 end
 
@@ -651,16 +761,22 @@ local function Init()
     slotBar = CreateFrame("Frame", nil, frame)
     slotBar:SetPoint("TOPLEFT", 12, -78)
     slotBar:SetPoint("TOPRIGHT", -12, -78)
-    slotBar:SetHeight(18)
+    slotBar:SetHeight(32)
     slotBar.boxes = {}
     for i = 1, HOUR_LIMIT do
         local box = CreateFrame("Frame", nil, slotBar)
-        box:SetHeight(18)
+        box:SetHeight(32)
         box.fill = St.Fill(box, { 1, 1, 1, 0.05 })
         box.fill:SetAllPoints()
         St.Border(box, 0.08)
+        -- The dungeon (cut to the box) and below it the countdown.
+        box.name = St.Text(box, 9, "CENTER")
+        box.name:SetPoint("TOPLEFT", 3, -4)
+        box.name:SetPoint("TOPRIGHT", -3, -4)
+        box.name:SetWordWrap(false)
+        box.name:SetTextColor(1, 1, 1, 0.75)
         box.text = St.Text(box, 10, "CENTER")
-        box.text:SetPoint("CENTER")
+        box.text:SetPoint("BOTTOM", 0, 4)
         slotBar.boxes[i] = box
     end
     slotBar:SetScript("OnSizeChanged", function(self, w)
@@ -675,19 +791,17 @@ local function Init()
     slotBar:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(L["The 5 places of this hour"])
-        for _, t in ipairs(IT:Slots()) do
-            GameTooltip:AddDoubleLine(format(L["counts from %s"], ns.Clock(t)), format(L["free at %s"], ns.Clock(t + 3600)), 1, 1, 1, 1, 1, 1)
-        end
+        IT:AddActiveLines(GameTooltip)
         GameTooltip:AddLine(L["A dungeon counts from the moment you leave it."], 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     slotBar:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    allBox:SetPoint("TOPLEFT", 8, -100)
+    allBox:SetPoint("TOPLEFT", 8, -114)
     allBox:SetWidth(200)
 
     local inset = CreateFrame("Frame", nil, frame)
-    inset:SetPoint("TOPLEFT", 8, -126)
+    inset:SetPoint("TOPLEFT", 8, -140)
     inset:SetPoint("BOTTOMRIGHT", -8, 8)
     local bg = St.Fill(inset, St.INSET)
     bg:SetAllPoints()
@@ -705,7 +819,8 @@ local function Init()
         local hour = IT:Lockout()
         head:SetText(IT:LockoutText())
         PaintSlots()
-        if current or hour ~= lastHour then list:Refresh() end
+        -- hour > 0: the rows' "free in" timers count down.
+        if current or hour > 0 or hour ~= lastHour then list:Refresh() end
         lastHour = hour
     end
     -- HookScript: St.Resizable above already hooks OnShow (keeps the size grip on top).
@@ -817,6 +932,7 @@ local function BuildBar()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(L["Instances"])
         GameTooltip:AddLine(IT:LockoutText(), 1, 1, 1)
+        IT:AddActiveLines(GameTooltip)
         GameTooltip:AddLine(L["Click: instance list. Drag: move. Right-click: hide."], 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
@@ -861,11 +977,25 @@ guidEvents:SetScript("OnEvent", function(self, event, unit, castGUID)
     elseif type(unit) == "string" then CheckUnit(unit) end
     if not (current and not current.uid) then WatchGUIDs(false) end
 end)
+-- Spell casts (they fire often, for every unit around) are only listened to when
+-- a cast can confirm something: coming back after dying or hopping out, or an
+-- entry right after one of the same instance with a known number.
+local function NeedCasts()
+    local e = current
+    if not e or e.uid then return false end
+    if e.checkUid then return true end
+    local list = List()
+    local prev = list[2]
+    return list[1] == e and prev ~= nil and prev.id == e.id and prev.uid ~= nil and not prev.reset
+end
 WatchGUIDs = function(on)
     if on and not guidEvents.on then
-        for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED",
-                "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED" }) do
+        for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
             pcall(guidEvents.RegisterEvent, guidEvents, e)
+        end
+        if NeedCasts() then
+            pcall(guidEvents.RegisterEvent, guidEvents, "UNIT_SPELLCAST_START")
+            pcall(guidEvents.RegisterEvent, guidEvents, "UNIT_SPELLCAST_SUCCEEDED")
         end
         guidEvents.on = true
     elseif not on and guidEvents.on then
@@ -880,7 +1010,8 @@ end
 function IT:Enabled() return not (ns.db and ns.db.opts.instOn == false) end
 
 local events = CreateFrame("Frame")
-local TRACK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "CHAT_MSG_SYSTEM" }
+local TRACK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "CHAT_MSG_SYSTEM", "CHAT_MSG_ADDON",
+    "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }
 
 function IT:SetEnabled(on)
     ns.db.opts.instOn = on and true or false
@@ -912,7 +1043,7 @@ boot:SetScript("OnEvent", function()
         if IT:Enabled() then pcall(events.RegisterEvent, events, e) end
     end
 end)
-events:SetScript("OnEvent", function(_, event, a1, a2)
+events:SetScript("OnEvent", function(_, event, a1, a2, _, a4)
     if not ns.db then return end
     if event == "PLAYER_ENTERING_WORLD" then
         local isLogin, isReload = a1, a2
@@ -933,5 +1064,9 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
         Leave()
     elseif event == "CHAT_MSG_SYSTEM" then
         OnSystem(a1)
+    elseif event == "CHAT_MSG_ADDON" then
+        OnAddonMessage(a1, a2, a4)
+    else   -- group chat
+        OnGroupChat(a1, a2)
     end
 end)

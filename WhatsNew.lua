@@ -16,6 +16,19 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.2.0",
+        en = {
+            "Gold per hour per instance run: switch on \"Instances: ask to start, save on reset\" in the options (/nif). Entering an instance asks to start; a reset saves the session and ends it.",
+            "Instance window: each of the five places shows its dungeon and when it frees up; the list shows \"free in 32:10\" on every entry that still counts (also in the tooltips of the bar and the minimap button).",
+            "A reset by the group leader now reaches the whole group (also from a leader with Nova Instance Tracker): after dying or logging out you still know the next run is a new instance.",
+            "Day limit off by default: WoW Forever has none. \"Too many instances\" shows what the tracker counts.",
+        },
+        de = {
+            "Gold pro Stunde pro Instanzlauf: In den Optionen (/nif) \"Instanz: Start fragen, Reset speichert\" einschalten. Beim Betreten einer Instanz wird gefragt, ob gestartet werden soll; ein Reset speichert die Session und beendet sie.",
+            "Instanzfenster: Jeder der fünf Plätze zeigt seinen Dungeon und wann er frei wird; die Liste zeigt \"frei in 32:10\" bei jedem Eintrag, der noch zählt (auch in den Tooltips der Leiste und des Minimap-Buttons).",
+            "Ein Reset durch den Gruppenleiter erreicht jetzt die ganze Gruppe (auch von einem Leiter mit Nova Instance Tracker): Auch nach Tod oder Ausloggen weißt du, dass der nächste Lauf eine neue Instanz ist.",
+            "Tageslimit standardmäßig aus: WoW Forever hat keins. \"Zu viele Instanzen\" zeigt, was der Tracker zählt.",
+        } },
     { "1.1.0",
         en = {
             "Instances: the gold looted per instance works now (coins + item value, also while inside). /reload inside no longer starts a new entry.",

@@ -211,6 +211,31 @@ function FM:Reset()
     self:Refresh()
 end
 
+-- Instance farming (opts.farmInstance, off by default): entering a new instance
+-- asks whether to start a session; an instance reset saves and ends it.
+local function InstanceOn() return FM:Enabled() and Opts().farmInstance == true end
+
+function FM:AskInstance(name)
+    if not InstanceOn() or self:IsRunning() then return end
+    St.Confirm(format(L["Start gold per hour for %s?"], "|cffffffff" .. (name or "?") .. "|r"), function()
+        local s = Session()
+        if not s then
+            self:Start()
+            s = Session()
+            if s and name then s.zone = name end
+        else
+            self:Start()
+        end
+        ns.Print(format(L["Gold per hour started: %s"], name or "?"))
+    end, true)
+end
+
+function FM:InstanceReset(name)
+    if not InstanceOn() or not Session() then return end
+    self:Stop()
+    ns.Print(format(L["%s was reset: gold per hour saved and ended."], name or "?"))
+end
+
 -------------------------------------------------------------------------------
 --  Gold goal (opts.farmGoal, in gold; 0 / nil = none)
 -------------------------------------------------------------------------------

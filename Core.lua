@@ -394,6 +394,7 @@ function ns.FillTooltip(tip)
     if ns.Instances:Enabled() then
         tip:AddLine(" ")
         tip:AddDoubleLine(L["Instances"], ns.Instances:LockoutText(), 1, 1, 1, 1, 1, 1)
+        if #ns.Instances:Active() > 0 then ns.Instances:AddActiveLines(tip) end
     end
     tip:AddLine(" ")
     tip:AddDoubleLine(L["Left-click: options"], L["Right-click: gold per hour"], 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
