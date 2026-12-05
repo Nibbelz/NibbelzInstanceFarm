@@ -1,5 +1,17 @@
 # Nibbelz Instance Farm
 
+## 1.3.0
+
+### New window styles
+- **Six new window styles** in the new Nibbelz design, the same as in Nibbelz Loot: Turquoise, Midnight, Frost, Arcane, Graphite and Gold. Neutral dark panels, white text, the accent colour only on edges, lines and the main button.
+  - Rounded windows, buttons and switches, with a soft shadow around windows.
+  - Two new choices under Options > General, below Style. They only apply to the six new styles and need a UI reload:
+    - **Corners**: Round, Soft or Square.
+    - **Title bar**: Line (dark bar with a thin accent line) or Filled (bar in the accent colour with dark text).
+  - The main or selected button is filled with the accent colour.
+- The style list is sorted: the six new styles first, then "Nibbelz style" (the old "Nibbelz", still the default) and Classic, then the older styles (EllesmereUI, Naowh, Naowh Midnight, Dark) in grey. The old "Midnight" is now called "Naowh Midnight", so it is not mixed up with the new one.
+- Window titles and button labels that are too long now shrink or end with "..." instead of running under the buttons.
+
 ## 1.2.0
 
 ### Gold per hour in instances

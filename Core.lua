@@ -315,6 +315,8 @@ end
 local DEFAULTS = {
     scale = 1,
     theme = "nibbelz",    -- window style (Style.lua), applied at load
+    corners = "round",    -- new styles: round / soft / square corners
+    header = "line",      -- new styles: title bar with a line or filled
     farmValue = "best",   -- what "per hour" counts: best / vendor / ah / de
     minimapAngle = 225,   -- where the minimap button sits (degrees)
     minimapHide = false,
@@ -478,7 +480,7 @@ events:SetScript("OnEvent", function(self, event, name)
     if event == "ADDON_LOADED" then
         if name ~= ADDON then return end
         InitDB()
-        ns.St.ApplyTheme(ns.db.opts.theme)   -- before any window is built
+        ns.St.ApplyTheme(ns.db.opts.theme, ns.db.opts.corners, ns.db.opts.header)   -- before any window is built
         if ns.Options then ns.Options:Init() end
     elseif event == "PLAYER_LOGIN" then
         self:UnregisterEvent("PLAYER_LOGIN")

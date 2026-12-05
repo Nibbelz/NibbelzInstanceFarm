@@ -10,7 +10,7 @@ Gold per hour and an instance tracker for WoW Forever. Formerly part of **Nibbel
 - **Limit bar**: a small bar with just "2/5 Instances" and a countdown when full.
 - **Instance window**: the five places of the hour with their countdowns, a reset button that tells the group, gold looted per run. On-screen warning when the limit is full and when an instance is free again; optionally a day limit (30 in 24 hours, off: WoW Forever has none).
 - **AH prices** from TradeSkillMaster, Auctionator, Auctioneer or NaowhForever; disenchant value from TSM or Auctionator / NaowhForever.
-- Same window styles as Nibbelz Loot. Each feature can be switched off completely.
+- Same window styles as Nibbelz Loot, including the six new ones (Turquoise, Midnight, Frost, Arcane, Graphite, Gold) with round, soft or square corners. Each feature can be switched off completely.
 
 ## Commands
 | Command | What it does |

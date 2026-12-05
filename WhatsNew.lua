@@ -16,6 +16,17 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.3.0",
+        en = {
+            "Six new window styles: Turquoise, Midnight, Frost, Arcane, Graphite and Gold. Pick one under Options > General > Style (/nif).",
+            "For these styles also: Corners (Round, Soft, Square) and Title bar (Line or Filled), right below Style. Needs a UI reload.",
+            "The old \"Midnight\" is now called \"Naowh Midnight\". Titles and labels that are too long shrink instead of running under the buttons.",
+        },
+        de = {
+            "Sechs neue Fensterstile: Türkis, Midnight, Frost, Arkan, Graphit und Gold. Auswahl unter Optionen > Allgemein > Stil (/nif).",
+            "Für diese Stile außerdem: Ecken (Rund, Weich, Eckig) und Kopfleiste (Linie oder Farbig), direkt unter Stil. Braucht ein UI-Neuladen.",
+            "Das alte \"Midnight\" heißt jetzt \"Naowh Midnight\". Zu lange Titel und Beschriftungen werden kleiner, statt unter die Buttons zu laufen.",
+        } },
     { "1.2.0",
         en = {
             "Gold per hour per instance run: switch on \"Instances: ask to start, save on reset\" in the options (/nif). Entering an instance asks to start; a reset saves the session and ends it.",
@@ -182,7 +193,7 @@ function WN:Show(all)
     content:SetHeight(text:GetStringHeight() + 6)
     scroll:SetVerticalScroll(0)
     frame.off:SetChecked(ns.db.opts.whatsNewOff == true)
-    frame.title:SetText("|cff0cd29fNibbelz|r Instance Farm  |cff9a9a9a" .. format(L["What's new in v%s"], Current()) .. "|r")
+    frame.title:SetText(St.BrandTitle(format(L["What's new in v%s"], Current())))
     frame:Show()
     frame:Raise()
 end

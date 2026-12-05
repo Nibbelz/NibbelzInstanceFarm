@@ -23,6 +23,8 @@ local function Apply()
     local o = ns.db.opts
     controls.scale:SetValue(math.floor((o.scale or 1) * 100 + 0.5))
     controls.style:Update()
+    controls.corners:Update()
+    controls.header:Update()
     controls.ahSource:Update()
     controls.farmValue:Update()
     controls.farmAuto:SetChecked(o.farmAutoStart == true)
@@ -50,14 +52,15 @@ local function Build()
     logo:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     frame.title:ClearAllPoints()
     frame.title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
-    frame.title:SetText("|cff0cd29fNibbelz|r Instance Farm  |cff9a9a9a" .. L["Options"] .. "|r")
+    frame.title:SetText(St.BrandTitle(L["Options"]))
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local version = getMeta and getMeta(ADDON_NAME, "Version")
     if version then
         local v = St.Text(frame.bar, 10, "RIGHT")
         v:SetPoint("RIGHT", -34, 0)
         v:SetText("v" .. version)
-        v:SetTextColor(1, 1, 1, 0.45)
+        v:SetTextColor(St.OnBar(0.45))
+        if St.filled then v:SetShadowOffset(0, 0) end
     end
 
     -- Everything below the title bar scrolls; a thin bar on the right shows where.
@@ -190,26 +193,69 @@ local function Build()
     -- General: style, AH prices, window size, surname in titles.
     Section("general", L["GENERAL"])
     local function StyleLabel(key)
-        for _, t in ipairs(St.THEMES) do
-            if t.key == key then return L[t.label] end
-        end
-        return L[St.THEMES[1].label]
+        local t = St.THEME_BY_KEY[key] or St.THEME_BY_KEY.nibbelz
+        return L[t.label]
     end
+    local function Reload()
+        St.ReloadPrompt(L["The new window style is used after a UI reload. Reload now?"])
+    end
+    -- The six new colour sets first, then the Nibbelz style and Classic, then the older ones.
     controls.style = St.Dropdown(body, COL_W, 22, function()
         return L["Style: "] .. StyleLabel(ns.db.opts.theme)
     end, function()
         local items = {}
         for _, t in ipairs(St.THEMES) do
             local key = t.key
-            items[#items + 1] = { L[t.label], function()
+            local text = L[t.label]
+            if t.old then text = "|cff9a9a9a" .. text .. "|r" end
+            items[#items + 1] = { text, function()
                 if ns.db.opts.theme == key then return end
                 ns.db.opts.theme = key
                 controls.style:Update()
-                St.ReloadPrompt(L["The new window style is used after a UI reload. Reload now?"])
+                controls.corners:Update()
+                controls.header:Update()
+                Reload()
             end, nil, key == ns.db.opts.theme }
         end
         return items
     end)
+    -- Corners and title bar of the six new styles (greyed for the others).
+    local function IsNew()
+        local t = St.THEME_BY_KEY[ns.db.opts.theme]
+        return t and t.new
+    end
+    local function Choice(list, key)
+        for _, c in ipairs(list) do
+            if c.key == key then return c end
+        end
+        return list[1]
+    end
+    local function OptionMenu(prefix, list, optKey)
+        local dd
+        dd = St.Dropdown(body, COL_W, 22, function()
+            local text = L[prefix] .. L[Choice(list, ns.db.opts[optKey]).label]
+            if not IsNew() then text = "|cff777777" .. text .. "|r" end
+            return text
+        end, function()
+            local items = {}
+            for _, c in ipairs(list) do
+                local key = c.key
+                items[#items + 1] = { L[c.label], function()
+                    if Choice(list, ns.db.opts[optKey]).key == key then return end
+                    ns.db.opts[optKey] = key
+                    dd:Update()
+                    if IsNew() then Reload() end
+                end, nil, key == Choice(list, ns.db.opts[optKey]).key }
+            end
+            if not IsNew() then
+                items[#items + 1] = { "|cff777777" .. L["Only for the six new styles"] .. "|r", function() end }
+            end
+            return items
+        end)
+        return dd
+    end
+    controls.corners = OptionMenu("Corners: ", St.CORNERS, "corners")
+    controls.header = OptionMenu("Title bar: ", St.HEADERS, "header")
     local function SourceLabel(key)
         for _, src in ipairs(ns.AH_SOURCES) do
             if src.key == key then return src.label end
@@ -235,6 +281,7 @@ local function Build()
         return items
     end)
     Row({ controls.style, controls.ahSource })
+    Row({ controls.corners, controls.header })
     controls.scale = St.Slider(body, L["Window size"], 60, 150, 5,
         function(v) return v .. "%" end,
         function(v)
