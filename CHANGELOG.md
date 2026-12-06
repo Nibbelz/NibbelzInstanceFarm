@@ -1,5 +1,15 @@
 # Nibbelz Instance Farm
 
+## 1.4.0
+
+### Gold per hour: clearer overview
+- **The stats add up now**: Coins + Items - Repairs and purchases = **Total** (below a thin line). Before, vendor, AH and disenchant value were three totals next to each other, and which of them counted was not clear.
+- **Choose what counts, in every combination**: Best value (all three), Vendor + AH, Vendor + Disenchant, AH + Disenchant, or Vendor, AH or Disenchant only. With more than one, each item counts with the highest of them (an item with a better AH price counts with the AH price, one that is worth more disenchanted with the disenchant value), so the item value is a mix. Click the line at the top of the stats ("per hour counts coins + ...") to switch, or in Options > Gold per hour.
+- **Items broken down**: below "Items (23)" you see where their counted value comes from, e.g. "Vendor (12)", "AH (9)", "Disenchant (2)", each with its gold; together they make the item value. Items without a price in what counts are listed as "No price".
+- **Hover the stats**: the item value with each of the seven choices side by side (the current one in gold), and how many items have no AH or disenchant price.
+- **Items list**: each item shows a second line "V 1.5g · AH 3g · DE -" for its stack; the value that counts is white. The tooltip lists the three values for one item, the counted one in gold, and the stack's value.
+- History tooltip: coins, items, costs and the total, the three "all to ..." values below.
+
 ## 1.3.1 (fix)
 
 - **The gold per hour window stays open.** It closed by itself when combat started, on a loading screen, when opening the map or when another addon closed windows (it was one of the windows the game closes all at once, like with Esc). Now only the X, `/gph` or the minimap button close it; anything else that hides it is undone right away. It also opens again after a `/reload` or login when it was open before.

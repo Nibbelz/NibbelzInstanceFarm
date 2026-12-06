@@ -16,6 +16,19 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.4.0",
+        en = {
+            "Gold per hour adds up now: Coins + Items - Repairs = Total. Below Items you see where their value comes from: Vendor, AH and Disenchant, each with the number of items.",
+            "Choose what counts: Best value (all three), Vendor + AH, Vendor + Disenchant, AH + Disenchant or one alone. Each item counts with the highest of the chosen ones. Click the line above the stats to switch.",
+            "Hover the stats: the item value with each choice side by side, and how many items have no price.",
+            "Items list: a second line \"V · AH · DE\" for each item, the value that counts in white.",
+        },
+        de = {
+            "Gold pro Stunde rechnet jetzt nachvollziehbar: Münzen + Items - Reparaturen = Gesamt. Unter Items siehst du, woher ihr Wert kommt: Händler, AH und Entzaubern, jeweils mit Anzahl.",
+            "Auswählen, was zählt: Bester Wert (alle drei), Händler + AH, Händler + Entzaubern, AH + Entzaubern oder eins allein. Jedes Item zählt mit dem höchsten der gewählten Werte. Umschalten per Klick auf die Zeile über den Werten.",
+            "Maus über die Werte: der Itemwert für jede Auswahl nebeneinander und wie viele Items keinen Preis haben.",
+            "Itemliste: eine zweite Zeile \"H · AH · E\" pro Item, der gezählte Wert in Weiß.",
+        } },
     { "1.3.1",
         en = {
             "The gold per hour window stays open: combat, loading screens, the map or Esc no longer close it, only the X or /gph. Open before a /reload, it opens again. Option \"Keep the window open\" (on).",

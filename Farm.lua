@@ -67,15 +67,63 @@ end
 -- The value one item counts with for "per hour": vendor, AH, disenchant or the
 -- best of them. Grey items count with their vendor value only (they sell to the
 -- vendor, not on the AH), unless switched off (opts.farmGreyVendor).
+-- What counts (opts.farmValue): every combination of vendor, AH and disenchant.
+-- With more than one, each item counts with the highest of them, so the session's
+-- item value is a mix (the window shows how much comes from each).
+FM.BASES = {
+    { key = "best",   label = "Best value (all three)", use = { vendor = true, ah = true, de = true } },
+    { key = "vah",    label = "Vendor + AH",         use = { vendor = true, ah = true } },
+    { key = "vde",    label = "Vendor + Disenchant", use = { vendor = true, de = true } },
+    { key = "ahde",   label = "AH + Disenchant",     use = { ah = true, de = true } },
+    { key = "vendor", label = "Vendor value",        use = { vendor = true } },
+    { key = "ah",     label = "AH value",            use = { ah = true } },
+    { key = "de",     label = "Disenchant value",    use = { de = true } },
+}
+local BASE_BY_KEY = {}
+for _, b in ipairs(FM.BASES) do BASE_BY_KEY[b.key] = b end
+function FM.Base(key) return BASE_BY_KEY[key or Opts().farmValue or "best"] or BASE_BY_KEY.best end
+
+-- ItemSource: where the counted value comes from ("vendor", "ah" or "de") and the
+-- value; nil when the item has no price in any of the chosen ones. On a tie the
+-- AH wins, then disenchant, then the vendor.
+local PICK = { "ah", "de", "vendor" }
+local function ItemSource(it, basis)
+    if it.q == 0 and Opts().farmGreyVendor ~= false then
+        if (it.sell or 0) > 0 then return "vendor", it.sell end
+        return nil, 0
+    end
+    local use = FM.Base(basis).use
+    local src, val = nil, 0
+    for _, k in ipairs(PICK) do
+        if use[k] then
+            local v = (k == "vendor" and it.sell or it[k]) or 0
+            if v > val then src, val = k, v end
+        end
+    end
+    return src, val
+end
 local function ItemValue(it, basis)
-    if it.q == 0 and Opts().farmGreyVendor ~= false then return it.sell or 0 end
-    basis = basis or Opts().farmValue or "best"
-    if basis == "vendor" then return it.sell or 0 end
-    if basis == "ah" then return it.ah or 0 end
-    if basis == "de" then return it.de or 0 end
-    return max(it.sell or 0, it.ah or 0, it.de or 0)
+    local _, v = ItemSource(it, basis)
+    return v
 end
 ns.ItemValue = ItemValue
+
+-- A session's item value with a given choice (for the comparison in the tooltip).
+function FM.ItemsValue(s, basis)
+    local sum = 0
+    for id, it in pairs(s.items or {}) do
+        if not FM.Ignored(id) then sum = sum + ItemValue(it, basis) * it.n end
+    end
+    return sum
+end
+
+-- Change what counts (window and options).
+function FM:SetBase(key)
+    Opts().farmValue = key
+    FM.changes = FM.changes + 1
+    self:Refresh(true)
+    if ns.Options and ns.Options.Sync then ns.Options:Sync() end
+end
 
 -- An item's info and prices, once the game has it: fn(id, { link, name, q, icon,
 -- sell, ah, de }). Also used by the instance tracker.
@@ -116,7 +164,11 @@ local function Totals(s)
     local basis = o.farmValue or "best"
     local key = basis .. tostring(o.farmGreyVendor ~= false) .. tostring(CostsOn())
     if sums.s ~= s or sums.changes ~= FM.changes or sums.key ~= key then
+        -- vendor / ah / de: everything sold to the vendor, on the AH, disenchanted.
+        -- part / partN: where the counted item value comes from (adds up to value).
+        -- noAH / noDE: items without an AH / disenchant price.
         local t = { money = s.money or 0, vendor = 0, ah = 0, de = 0, value = 0, count = 0,
+            part = { vendor = 0, ah = 0, de = 0 }, partN = { vendor = 0, ah = 0, de = 0 }, noAH = 0, noDE = 0, noValue = 0,
             costs = CostsOn() and (s.costs or 0) or 0, xp = s.xp or 0, kills = s.kills or 0 }
         local best, bestV
         for id, it in pairs(s.items or {}) do
@@ -124,7 +176,16 @@ local function Totals(s)
                 t.vendor = t.vendor + (it.sell or 0) * it.n
                 t.ah = t.ah + (it.ah or 0) * it.n
                 t.de = t.de + (it.de or 0) * it.n
-                t.value = t.value + ItemValue(it, basis) * it.n
+                local src, v = ItemSource(it, basis)
+                t.value = t.value + v * it.n
+                if src then
+                    t.part[src] = t.part[src] + v * it.n
+                    t.partN[src] = t.partN[src] + it.n
+                else
+                    t.noValue = t.noValue + it.n   -- no price in what counts
+                end
+                if (it.ah or 0) == 0 then t.noAH = t.noAH + it.n end
+                if (it.de or 0) == 0 then t.noDE = t.noDE + it.n end
                 t.count = t.count + it.n
                 local v = ItemValue(it, "best")
                 if v > 0 and (not bestV or v > bestV) then best, bestV = it, v end
@@ -461,10 +522,20 @@ local W = 300   -- narrow: it can stay open next to the game
 local frame, rate, sub, stats, list, listBox, tabItems, tabHist, tabZones, startBtn, stopBtn, resetBtn, detailBtn
 local view = "items"   -- items | history | zones
 
-local BASIS_LABEL = { best = "Best value", vendor = "Vendor value", ah = "AH value", de = "Disenchant value" }
 
 local function Show(key) return Opts()["farmShow" .. key] ~= false end
 
+-- The three sources of an item's value, in this order everywhere.
+local SOURCES = {
+    { key = "vendor", show = "Vendor", label = "Vendor", short = "V" },
+    { key = "ah", show = "AH", label = "AH", short = "AH" },
+    { key = "de", show = "DE", label = "Disenchant", short = "DE" },
+}
+
+-- The stats, as a sum that adds up: coins + items (split by where their value
+-- comes from) - costs = total. Below: the most valuable item, XP and kills.
+-- A row: { left, right, dim = indented sub row, sep = a line above it }.
+local DASH = "|cff777777-|r"
 local function StatRows(t)
     local rows = {}
     local function Add(key, label, value)
@@ -472,12 +543,23 @@ local function StatRows(t)
     end
     local goal = GoalText(t)
     if goal then rows[#rows + 1] = { format(L["Goal %s"], ns.Money(Goal())), goal } end
-    Add("Money", L["Money looted"], ns.Money(t.money))
-    Add("Vendor", L["Vendor value"], ns.Money(t.vendor))
-    Add("AH", L["AH value"], t.ah > 0 and ns.Money(t.ah) or "|cff777777-|r")
-    Add("DE", L["Disenchant value"], t.de > 0 and ns.Money(t.de) or "|cff777777-|r")
+    Add("Money", L["Coins"], t.money > 0 and ns.Money(t.money) or DASH)
+    -- Items: the counted value, and where it comes from (only the sources that
+    -- give something; switched off in the options = not listed).
+    local label = Show("Count") and format(L["Items (%d)"], t.count) or L["Items"]
+    rows[#rows + 1] = { label, t.value > 0 and ns.Money(t.value) or DASH }
+    for _, src in ipairs(SOURCES) do
+        if Show(src.show) and t.partN[src.key] > 0 then
+            rows[#rows + 1] = { format("   %s  |cff777777(%d)|r", L[src.label], t.partN[src.key]),
+                ns.Money(t.part[src.key]), dim = true }
+        end
+    end
+    -- Items without a price in what counts (e.g. no AH price with "AH value").
+    if t.noValue > 0 then
+        rows[#rows + 1] = { format("   %s  |cff777777(%d)|r", L["No price"], t.noValue), DASH, dim = true }
+    end
     if CostsOn() and t.costs > 0 then Add("Costs", L["Repairs and purchases"], "|cffff6655-|r" .. ns.Money(t.costs)) end
-    Add("Count", L["Items looted"], tostring(t.count))
+    rows[#rows + 1] = { L["Total"], Signed(t.total), sep = true, strong = true }
     if Show("Best") then
         -- Icon and name on the left (cut off when long), the value on the right.
         local b = t.best
@@ -532,6 +614,11 @@ local function Make(l)
     row.title:SetPoint("RIGHT", row, "RIGHT", -130, 0)
     row.value = St.Text(row, 11, "RIGHT")
     row.value:SetPoint("RIGHT", -8, 0)
+    -- Items: a second line with vendor · AH · disenchant value (the counted one lit).
+    row.detail = St.Text(row, 9)
+    row.detail:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, -1)
+    row.detail:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    row.detail:SetWordWrap(false)
     row.empty = St.Text(row, 11, "CENTER")
     row.empty:SetPoint("CENTER")
     row.empty:SetTextColor(1, 1, 1, 0.45)
@@ -564,21 +651,45 @@ local function Make(l)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if item.kind == "item" then
             if not pcall(GameTooltip.SetHyperlink, GameTooltip, item.it.link) then GameTooltip:AddLine(item.it.name or "?") end
-            GameTooltip:AddDoubleLine(L["Vendor value"], ns.Money(item.it.sell or 0), 1, 1, 1, 1, 1, 1)
-            if (item.it.ah or 0) > 0 then GameTooltip:AddDoubleLine(L["AH value"], ns.Money(item.it.ah), 1, 1, 1, 1, 1, 1) end
-            if (item.it.de or 0) > 0 then GameTooltip:AddDoubleLine(L["Disenchant value"], ns.Money(item.it.de), 1, 1, 1, 1, 1, 1) end
+            -- Each value for one item; the counted one gold, with the stack's value.
+            local it = item.it
+            local used, v = ItemSource(it)
+            if FM.Ignored(item.id) then used = nil end
+            GameTooltip:AddLine(" ")
+            local values = { vendor = it.sell or 0, ah = it.ah or 0, de = it.de or 0 }
+            local labels = { vendor = "Vendor value", ah = "AH value", de = "Disenchant value" }
+            for _, src in ipairs(SOURCES) do
+                local val = values[src.key]
+                local right = val > 0 and ns.Money(val) or L["no price"]
+                if src.key == used and val > 0 then
+                    GameTooltip:AddDoubleLine("> " .. L[labels[src.key]], right, 1, 0.82, 0, 1, 0.82, 0)
+                else
+                    GameTooltip:AddDoubleLine("   " .. L[labels[src.key]], right, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+                end
+            end
+            if used and it.n > 1 then
+                GameTooltip:AddDoubleLine(format(L["Counted (x%d)"], it.n), ns.Money(v * it.n), 1, 1, 1, 1, 1, 1)
+            end
+            if it.q == 0 and Opts().farmGreyVendor ~= false then
+                GameTooltip:AddLine(L["Grey item: counts with its vendor value."], 0.6, 0.6, 0.6, true)
+            end
             if FM.Ignored(item.id) then GameTooltip:AddLine(L["Not counted"], 1, 0.5, 0.4) end
             GameTooltip:AddLine(L["Right-click: count it or not"], 0.6, 0.6, 0.6)
         elseif item.kind == "hist" then
             local h = item.rec
             GameTooltip:AddLine(h.zone or "?")
             GameTooltip:AddDoubleLine(L["Time"], Clock(h.secs), 1, 1, 1, 1, 1, 1)
-            GameTooltip:AddDoubleLine(L["Money looted"], ns.Money(h.money), 1, 1, 1, 1, 1, 1)
-            GameTooltip:AddDoubleLine(L["Vendor value"], ns.Money(h.vendor), 1, 1, 1, 1, 1, 1)
-            if (h.ah or 0) > 0 then GameTooltip:AddDoubleLine(L["AH value"], ns.Money(h.ah), 1, 1, 1, 1, 1, 1) end
-            if (h.de or 0) > 0 then GameTooltip:AddDoubleLine(L["Disenchant value"], ns.Money(h.de), 1, 1, 1, 1, 1, 1) end
+            -- Coins + items (counted value) - costs = total; the three values below.
+            GameTooltip:AddDoubleLine(L["Coins"], ns.Money(h.money), 1, 1, 1, 1, 1, 1)
+            if h.value then
+                GameTooltip:AddDoubleLine(format(L["Items (%d)"], h.count or 0), ns.Money(h.value), 1, 1, 1, 1, 1, 1)
+            end
             if (h.costs or 0) > 0 then GameTooltip:AddDoubleLine(L["Repairs and purchases"], "-" .. ns.Money(h.costs), 1, 1, 1, 1, 0.4, 0.35) end
-            GameTooltip:AddDoubleLine(L["Items looted"], h.count or 0, 1, 1, 1, 1, 1, 1)
+            GameTooltip:AddDoubleLine(L["Total"], Signed((h.money or 0) + (h.value or 0) - (h.costs or 0)), 1, 0.82, 0, 1, 0.82, 0)
+            GameTooltip:AddDoubleLine("   " .. L["All to the vendor"], ns.Money(h.vendor or 0), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+            if (h.ah or 0) > 0 then GameTooltip:AddDoubleLine("   " .. L["All on the AH"], ns.Money(h.ah), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7) end
+            if (h.de or 0) > 0 then GameTooltip:AddDoubleLine("   " .. L["All disenchanted"], ns.Money(h.de), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7) end
+            if not h.value then GameTooltip:AddDoubleLine(L["Items looted"], h.count or 0, 1, 1, 1, 1, 1, 1) end
             if h.best then GameTooltip:AddDoubleLine(L["Most valuable"], (h.best.link or "?") .. " " .. ns.Money(h.best.v), 1, 1, 1, 1, 1, 1) end
             if (h.xp or 0) > 0 then GameTooltip:AddDoubleLine(L["XP gained"], Big(h.xp), 1, 1, 1, 1, 1, 1) end
             if (h.kills or 0) > 0 then GameTooltip:AddDoubleLine(L["Kills"], h.kills, 1, 1, 1, 1, 1, 1) end
@@ -600,18 +711,47 @@ local function Make(l)
     return row
 end
 
+-- Short money for the item lines: "12g", "1.5g", "34s", "7c".
+local function Short(copper)
+    copper = floor(copper or 0)
+    if copper >= 100000 then return floor(copper / 10000) .. "g" end
+    if copper >= 10000 then return format("%.1fg", copper / 10000):gsub("%.0g", "g") end
+    if copper >= 100 then return floor(copper / 100) .. "s" end
+    return copper .. "c"
+end
+
+-- "V 1.5g · AH 3g · DE -" for a stack: the counted source white, the rest grey.
+local function DetailText(it, ignored)
+    local used = not ignored and ItemSource(it)
+    local parts = {}
+    for _, src in ipairs(SOURCES) do
+        local v = (src.key == "vendor" and it.sell or it[src.key]) or 0
+        local text = L[src.short] .. " " .. (v > 0 and Short(v * it.n) or "-")
+        parts[#parts + 1] = (src.key == used and v > 0) and ("|cffffffff" .. text .. "|r") or ("|cff8a8a8a" .. text .. "|r")
+    end
+    return table.concat(parts, "  ·  ")
+end
+
 local function Fill(row, item)
     row:PaintState(false)
     local empty = item.kind == "empty"
+    local isItem = item.kind == "item"
     row.empty:SetShown(empty)
     row.icon:SetShown(not empty)
     row.title:SetShown(not empty)
     row.value:SetShown(not empty)
+    row.detail:SetShown(isItem)
+    -- Items: name and value on the upper line, the three values below.
+    row.title:ClearAllPoints()
+    row.title:SetPoint("LEFT", row.icon, "RIGHT", 8, isItem and 6 or 0)
+    row.title:SetPoint("RIGHT", row, "RIGHT", -130, isItem and 6 or 0)
+    row.value:ClearAllPoints()
+    row.value:SetPoint("RIGHT", -8, isItem and 6 or 0)
     if empty then
         row.empty:SetText(item.text)
         return
     end
-    if item.kind == "item" then
+    if isItem then
         local it = item.it
         local ignored = FM.Ignored(item.id)
         row.icon:SetItem(it.icon, it.q)
@@ -619,6 +759,8 @@ local function Fill(row, item)
         local r, g, b = ns.QualityColor(it.q)
         row.title:SetTextColor(r, g, b, ignored and 0.4 or 1)
         row.value:SetText(ignored and ("|cff777777" .. L["not counted"] .. "|r") or ns.Money(ItemValue(it) * it.n))
+        row.detail:SetText(DetailText(it, ignored))
+        row.detail:SetAlpha(ignored and 0.5 or 1)
     elseif item.kind == "zone" then
         row.icon:SetItem("Interface\\Icons\\INV_Misc_Map_01")
         row.title:SetText(format("%s  |cff9a9a9a%d × · %s|r", item.zone, item.n, Clock(item.secs)))
@@ -647,6 +789,7 @@ local function Layout(nRows)
     for i, line in ipairs(stats.lines) do
         line.left:SetShown(i <= nRows)
         line.right:SetShown(i <= nRows)
+        if i > nRows then line.sep:Hide() end
     end
     local open = Opts().farmDetails
     tabItems:SetShown(open or false)
@@ -681,7 +824,7 @@ function FM:Refresh(keepOffset)
     -- Gold per hour, big, and the session line.
     FM.PaintHead(s, t)
     -- Basis of the per-hour figure.
-    local basis = format(L["per hour counts coins + %s"], L[BASIS_LABEL[Opts().farmValue or "best"]])
+    local basis = format(L["per hour counts coins + %s"], L[FM.Base().label])
     if CostsOn() then basis = basis .. " - " .. L["costs"] end
     stats.basis:SetText(basis)
     -- Stats rows.
@@ -690,6 +833,10 @@ function FM:Refresh(keepOffset)
         local r = rows[i]
         line.left:SetText(r and r[1] or "")
         line.right:SetText(r and r[2] or "")
+        -- Sub rows dimmer, the total white with a line above it.
+        line.left:SetTextColor(1, 1, 1, (r and r.strong) and 1 or ((r and r.dim) and 0.5 or 0.75))
+        line.right:SetAlpha((r and r.dim) and 0.75 or 1)
+        line.sep:SetShown((r and r.sep and i > 1) or false)
     end
     Layout(min(#rows, MAX_ROWS))
     PaintGoal(t)
@@ -784,6 +931,31 @@ local function Init()
     stats.basis:SetPoint("TOPLEFT", 6, -4)
     stats.basis:SetPoint("RIGHT", stats, "RIGHT", -6, 0)
     stats.basis:SetTextColor(1, 1, 1, 0.45)
+    -- Click the line: choose what counts (all combinations of vendor, AH, disenchant).
+    local pick = CreateFrame("Button", nil, stats)
+    pick:SetPoint("TOPLEFT", 2, -2)
+    pick:SetPoint("TOPRIGHT", -2, -2)
+    pick:SetHeight(14)
+    pick:SetScript("OnClick", function()
+        local cur, menu = FM.Base().key, {}
+        for _, b in ipairs(FM.BASES) do
+            local key = b.key
+            menu[#menu + 1] = { (key == cur and "> " or "   ") .. L[b.label], function() FM:SetBase(key) end }
+        end
+        menu[#menu + 1] = { CANCEL or "Cancel", function() end }
+        St.ContextMenu(menu)
+    end)
+    pick:SetScript("OnEnter", function(self)
+        stats.basis:SetTextColor(1, 1, 1, 0.85)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L["Click: choose what counts"], 1, 1, 1)
+        GameTooltip:AddLine(L["Vendor, AH, disenchant or a mix: with more than one, each item counts with the highest of them."], 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    pick:SetScript("OnLeave", function()
+        stats.basis:SetTextColor(1, 1, 1, 0.45)
+        GameTooltip:Hide()
+    end)
     stats.lines = {}
     for i = 1, MAX_ROWS do
         local right = St.Text(stats, 10, "RIGHT")
@@ -792,7 +964,14 @@ local function Init()
         left:SetPoint("TOPLEFT", 6, -4 - (i - 1) * ROW_H - 16)
         left:SetPoint("RIGHT", right, "LEFT", -6, 0)
         left:SetTextColor(1, 1, 1, 0.75)
-        stats.lines[i] = { left = left, right = right }
+        -- A thin line above the total.
+        local sep = stats:CreateTexture(nil, "ARTWORK")
+        sep:SetColorTexture(1, 1, 1, 0.15)
+        sep:SetHeight(1)
+        sep:SetPoint("TOPLEFT", 6, -4 - (i - 1) * ROW_H - 16 + 2)
+        sep:SetPoint("TOPRIGHT", -6, -4 - (i - 1) * ROW_H - 16 + 2)
+        sep:Hide()
+        stats.lines[i] = { left = left, right = right, sep = sep }
     end
     stats:EnableMouse(true)
     stats:SetScript("OnMouseUp", function(_, button)
@@ -808,8 +987,31 @@ local function Init()
         St.ContextMenu(menu)
     end)
     stats:SetScript("OnEnter", function(self)
-        if not Session() then return end
+        local s = Session()
+        if not s then return end
+        local t = Totals(s)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        -- The items' value if all of them went one way (grey ones too), and how many
+        -- have no price there (an AH or disenchant value may then be too low).
+        -- The items' value with every choice of what counts (the current one gold),
+        -- and how many items have no AH or disenchant price.
+        GameTooltip:AddLine(format(L["Items (%d): value with each choice"], t.count))
+        local cur = FM.Base().key
+        for _, b in ipairs(FM.BASES) do
+            local v = FM.ItemsValue(s, b.key)
+            local label, right = L[b.label], v > 0 and ns.Money(v) or "-"
+            if b.key == cur then
+                GameTooltip:AddDoubleLine("> " .. label, right, 1, 0.82, 0, 1, 0.82, 0)
+            else
+                GameTooltip:AddDoubleLine("   " .. label, right, 0.75, 0.75, 0.75, 1, 1, 1)
+            end
+        end
+        if t.noAH > 0 or t.noDE > 0 then
+            GameTooltip:AddLine(format(L["Without AH price: %d  ·  without disenchant price: %d"], t.noAH, t.noDE), 0.6, 0.6, 0.6, true)
+        end
+        GameTooltip:AddLine(L["With more than one: each item counts with the highest of them."], 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L["Click the line at the top to change what counts."], 0.8, 0.8, 0.8)
         GameTooltip:AddLine(L["Right-click: post to the group or guild chat"], 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)

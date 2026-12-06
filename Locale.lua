@@ -199,6 +199,31 @@ local DE = {
     ["No dungeon counts right now."] = "Gerade zählt kein Dungeon.",
     -- 1.3.1
     ["Keep the window open"] = "Fenster bleibt offen",
+    -- 1.4.0
+    ["Coins"] = "Münzen",
+    ["Items (%d)"] = "Items (%d)",
+    ["Vendor"] = "Händler",
+    ["AH"] = "AH",
+    ["Disenchant"] = "Entzaubern",
+    ["V"] = "H",
+    ["DE"] = "E",
+    ["All to the vendor"] = "Alles zum Händler",
+    ["All on the AH"] = "Alles ins AH",
+    ["All disenchanted"] = "Alles entzaubert",
+    ["no price"] = "kein Preis",
+    ["No price"] = "Ohne Preis",
+    ["Best value (all three)"] = "Bester Wert (alle drei)",
+    ["Vendor + AH"] = "Händler + AH",
+    ["Vendor + Disenchant"] = "Händler + Entzaubern",
+    ["AH + Disenchant"] = "AH + Entzaubern",
+    ["Items (%d): value with each choice"] = "Items (%d): Wert je nach Auswahl",
+    ["Without AH price: %d  ·  without disenchant price: %d"] = "Ohne AH-Preis: %d  ·  ohne Entzauberungspreis: %d",
+    ["With more than one: each item counts with the highest of them."] = "Bei mehreren zählt jedes Item mit dem höchsten davon.",
+    ["Click the line at the top to change what counts."] = "Klick auf die Zeile oben ändert, was zählt.",
+    ["Click: choose what counts"] = "Klick: auswählen, was zählt",
+    ["Vendor, AH, disenchant or a mix: with more than one, each item counts with the highest of them."] = "Händler, AH, Entzaubern oder eine Mischung: Bei mehreren zählt jedes Item mit dem höchsten davon.",
+    ["Counted (x%d)"] = "Gezählt (x%d)",
+    ["Grey item: counts with its vendor value."] = "Graues Item: zählt mit dem Händlerwert.",
 }
 
 local strings = (GetLocale() == "deDE") and DE or {}

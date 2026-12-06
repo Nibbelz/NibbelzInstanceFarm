@@ -310,22 +310,18 @@ local function Build()
     -- Gold per hour: what the window shows, what "per hour" counts, auto start.
     local function RefreshFarm() ns.Farm:Refresh(true) end
     Section("farm", L["GOLD PER HOUR"])
-    local BASIS = { { "best", "Best value" }, { "vendor", "Vendor value" }, { "ah", "AH value" }, { "de", "Disenchant value" } }
+    -- Every combination of vendor, AH and disenchant (Farm.lua: FM.BASES).
     controls.farmValue = St.Dropdown(body, COL_W * 2 + 8, 22, function()
-        local cur = ns.db.opts.farmValue or "best"
-        for _, b in ipairs(BASIS) do
-            if b[1] == cur then return L["Per hour counts: "] .. L[b[2]] end
-        end
-        return L["Per hour counts: "] .. L["Best value"]
+        return L["Per hour counts: "] .. L[ns.Farm.Base(ns.db.opts.farmValue).label]
     end, function()
         local items = {}
-        for _, b in ipairs(BASIS) do
-            local key = b[1]
-            items[#items + 1] = { L[b[2]], function()
-                ns.db.opts.farmValue = key
+        local cur = ns.Farm.Base(ns.db.opts.farmValue).key
+        for _, b in ipairs(ns.Farm.BASES) do
+            local key = b.key
+            items[#items + 1] = { L[b.label], function()
+                ns.Farm:SetBase(key)
                 controls.farmValue:Update()
-                RefreshFarm()
-            end, nil, (ns.db.opts.farmValue or "best") == key }
+            end, nil, cur == key }
         end
         return items
     end)
