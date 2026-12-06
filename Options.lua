@@ -340,6 +340,8 @@ local function Build()
         ns.db.opts.farmInstance = on or nil
     end)
     Check(controls.farmInstance)
+    -- On by default: Esc, combat, loading screens and the map no longer close the window.
+    Flag(L["Keep the window open"], "farmKeepOpen", function() ns.Farm:ApplyKeepOpen() end)
     Flag(L["Show money looted"], "farmShowMoney", RefreshFarm)
     Flag(L["Show vendor value"], "farmShowVendor", RefreshFarm)
     Flag(L["Show AH value"], "farmShowAH", RefreshFarm)

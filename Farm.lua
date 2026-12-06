@@ -707,13 +707,21 @@ function FM:Refresh(keepOffset)
     end
 end
 
+-- opts.farmKeepOpen (on unless false): the window stays open (Esc, combat, loading
+-- screens and the map do not close it) and opens again after a reload or login.
+-- Off: Esc closes it like before (UISpecialFrames).
+local function KeepOpen() return Opts().farmKeepOpen ~= false end
+
 local function Init()
     frame = St.Window("NibbelzInstanceFarmGoldFrame", W, 200, L["Gold per hour"], "farm")
     frame:Place({ "CENTER", UIParent, "CENTER", 320, 40 })
     frame:SetScale(ns.db.opts.scale or 1)
     frame:SetFrameStrata("HIGH")
     frame:Hide()
-    tinsert(UISpecialFrames, "NibbelzInstanceFarmGoldFrame")
+    FM:ApplyKeepOpen()
+    -- The X closes it for good (until opened again); anything else that hides it
+    -- (combat, a loading screen, the map, other addons) is undone, see below.
+    frame.close:SetScript("OnClick", function() FM:Close() end)
 
     local logo = frame.bar:CreateTexture(nil, "OVERLAY")
     logo:SetSize(16, 16)
@@ -835,6 +843,12 @@ local function Init()
     end)
     frame:HookScript("OnHide", function()
         if ticker then ticker:Cancel(); ticker = nil end
+        -- Hidden by something else while it should stay open: show it again.
+        if KeepOpen() and Opts().farmOpen and FM:Enabled() then
+            C_Timer.After(0, function()
+                if frame and not frame:IsShown() and Opts().farmOpen and FM:Enabled() then frame:Show() end
+            end)
+        end
     end)
 end
 
@@ -874,8 +888,29 @@ function FM:Toggle()
         return
     end
     if not frame then Init() end
-    frame:SetShown(not frame:IsShown())
-    if frame:IsShown() then frame:Raise() end
+    if frame:IsShown() then self:Close() else self:Open() end
+end
+
+function FM:Open()
+    if not (ns.db and FM:Enabled()) then return end
+    if not frame then Init() end
+    Opts().farmOpen = true
+    frame:Show()
+    frame:Raise()
+end
+
+-- Closed on purpose (X, /gph, the minimap button): stays closed.
+function FM:Close()
+    if ns.db then Opts().farmOpen = nil end
+    if frame then frame:Hide() end
+end
+
+function FM:ApplyKeepOpen()
+    local name = "NibbelzInstanceFarmGoldFrame"
+    for i = #UISpecialFrames, 1, -1 do
+        if UISpecialFrames[i] == name then tremove(UISpecialFrames, i) end
+    end
+    if not KeepOpen() then tinsert(UISpecialFrames, name) end
 end
 
 -- /gph goal 100: the gold goal (0 = none).
@@ -948,6 +983,8 @@ events:SetScript("OnEvent", function(_, event, text)
             s.since = time()
             s.wasRunning = nil
         end
+        -- Open at logout / reload: open again.
+        if KeepOpen() and Opts().farmOpen then FM:Open() end
     elseif event == "PLAYER_LOGOUT" then
         local s = Session()
         if s and s.since then

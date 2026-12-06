@@ -16,6 +16,13 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.3.1",
+        en = {
+            "The gold per hour window stays open: combat, loading screens, the map or Esc no longer close it, only the X or /gph. Open before a /reload, it opens again. Option \"Keep the window open\" (on).",
+        },
+        de = {
+            "Das Gold-pro-Stunde-Fenster bleibt offen: Kampf, Ladebildschirme, die Karte oder Esc schließen es nicht mehr, nur noch das X oder /gph. War es vor einem /reload offen, geht es wieder auf. Option \"Fenster bleibt offen\" (an).",
+        } },
     { "1.3.0",
         en = {
             "Six new window styles: Turquoise, Midnight, Frost, Arcane, Graphite and Gold. Pick one under Options > General > Style (/nif).",

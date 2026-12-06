@@ -197,6 +197,8 @@ local DE = {
     ["free in %s (%s)"] = "frei in %s (%s)",
     ["counts from leaving"] = "zählt ab Verlassen",
     ["No dungeon counts right now."] = "Gerade zählt kein Dungeon.",
+    -- 1.3.1
+    ["Keep the window open"] = "Fenster bleibt offen",
 }
 
 local strings = (GetLocale() == "deDE") and DE or {}

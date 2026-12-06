@@ -1,5 +1,10 @@
 # Nibbelz Instance Farm
 
+## 1.3.1 (fix)
+
+- **The gold per hour window stays open.** It closed by itself when combat started, on a loading screen, when opening the map or when another addon closed windows (it was one of the windows the game closes all at once, like with Esc). Now only the X, `/gph` or the minimap button close it; anything else that hides it is undone right away. It also opens again after a `/reload` or login when it was open before.
+- New option "Keep the window open" (Options > Gold per hour, on by default). Switched off, Esc closes the window again like before.
+
 ## 1.3.0
 
 ### New window styles
