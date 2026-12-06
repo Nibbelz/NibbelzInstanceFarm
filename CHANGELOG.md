@@ -1,5 +1,17 @@
 # Nibbelz Instance Farm
 
+## 1.4.1 (fix)
+
+### Gold per hour: counting
+- **Disenchanting during a session**: the disenchanted item is taken out of the session, and the dust, essences or shards you get from it count instead ("Disenchanted [item]: taken out of the session ..."). Before, the item and its materials both counted. The tooltip of the stats shows how many were disenchanted.
+- **The breakdown below Items always adds up**: Vendor, AH and Disenchant are shown whenever they give something. The switches "Show vendor / AH / disenchant value" are gone, because a hidden part made the sum look wrong.
+- **Most valuable item** uses the value that counts. With "Vendor value" it showed the AH price, a value that was in no sum.
+- **Prices are looked up again** (every 2 minutes while the window is open): an AH or disenchant price that was missing when you looted the item (price addon not loaded yet, no scan) or a vendor price the game had not loaded no longer stays at 0.
+- Money from selling to a vendor can no longer count as looted coins.
+
+### Window
+- **The gold per hour window can be resized**: drag the corner at the bottom right. The width always; the height while the list ("+") is folded out, the list then gets the room. Double-click the corner for the default size.
+
 ## 1.4.0
 
 ### Gold per hour: clearer overview

@@ -339,9 +339,8 @@ local function Build()
     -- On by default: Esc, combat, loading screens and the map no longer close the window.
     Flag(L["Keep the window open"], "farmKeepOpen", function() ns.Farm:ApplyKeepOpen() end)
     Flag(L["Show money looted"], "farmShowMoney", RefreshFarm)
-    Flag(L["Show vendor value"], "farmShowVendor", RefreshFarm)
-    Flag(L["Show AH value"], "farmShowAH", RefreshFarm)
-    Flag(L["Show disenchant value"], "farmShowDE", RefreshFarm)
+    -- (Vendor / AH / disenchant are no longer switches: the breakdown below Items
+    -- always shows the parts that make up the item value.)
     Flag(L["Show the most valuable item"], "farmShowBest", RefreshFarm)
     Flag(L["Show the number of items looted"], "farmShowCount", RefreshFarm)
     Flag(L["Show XP and kills"], "farmShowXP", RefreshFarm)

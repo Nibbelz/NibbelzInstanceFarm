@@ -117,6 +117,29 @@ function FM.ItemsValue(s, basis)
     return sum
 end
 
+-- Prices are read when an item is looted. An AH or disenchant price the price addon
+-- did not have yet (not loaded, no scan), or a vendor price of an item the game
+-- had not loaded, would stay 0: ask again, at most every 2 minutes.
+local function RefreshPrices(s)
+    if time() - (s.pricesAt or 0) < 120 then return false end
+    s.pricesAt = time()
+    local changed = false
+    for id, it in pairs(s.items or {}) do
+        local ah = ns.AHLookup(id, it.link)
+        local de = ns.DisenchantValue(id, it.link)
+        if ah and ah ~= it.ah then it.ah, changed = ah, true end
+        if de and de ~= it.de then it.de, changed = de, true end
+        if (it.sell or 0) == 0 or not it.q then
+            local name, _, q, _, _, _, _, _, _, icon, sell = GetItemInfo(it.link or id)
+            if sell and sell ~= it.sell then it.sell, changed = sell, true end
+            if q and not it.q then it.q, it.name, it.icon, changed = q, name, icon, true end
+        end
+    end
+    if changed then FM.changes = FM.changes + 1 end
+    return changed
+end
+FM.RefreshPrices = RefreshPrices
+
 -- Change what counts (window and options).
 function FM:SetBase(key)
     Opts().farmValue = key
@@ -187,7 +210,9 @@ local function Totals(s)
                 if (it.ah or 0) == 0 then t.noAH = t.noAH + it.n end
                 if (it.de or 0) == 0 then t.noDE = t.noDE + it.n end
                 t.count = t.count + it.n
-                local v = ItemValue(it, "best")
+                -- Most valuable: with the value that counts (one item), not the best of
+                -- all three: with "Vendor value" an AH price would show a value that
+                -- is in no sum.
                 if v > 0 and (not bestV or v > bestV) then best, bestV = it, v end
             end
         end
@@ -548,8 +573,9 @@ local function StatRows(t)
     -- give something; switched off in the options = not listed).
     local label = Show("Count") and format(L["Items (%d)"], t.count) or L["Items"]
     rows[#rows + 1] = { label, t.value > 0 and ns.Money(t.value) or DASH }
+    -- Always all parts that give something: together they make the item value.
     for _, src in ipairs(SOURCES) do
-        if Show(src.show) and t.partN[src.key] > 0 then
+        if t.partN[src.key] > 0 then
             rows[#rows + 1] = { format("   %s  |cff777777(%d)|r", L[src.label], t.partN[src.key]),
                 ns.Money(t.part[src.key]), dim = true }
         end
@@ -797,8 +823,16 @@ local function Layout(nRows)
     tabZones:SetShown(open or false)
     listBox:SetShown(open or false)
     detailBtn.text:SetText(open and "-" or "+")
+    if frame.sizing then return end   -- the player is dragging the size right now
     local h = 94 + statsH + 8
-    if open then h = h + 26 + LIST_H + 8 end
+    if open then
+        -- The list takes the height the window was dragged to (else the default).
+        local user = frame.UserHeight and frame:UserHeight()
+        local listH = user and (user - h - 34) or LIST_H
+        if listH < 100 then listH = LIST_H end
+        listBox:SetHeight(listH)
+        h = h + 26 + listH + 8
+    end
     frame:SetHeight(h)
 end
 
@@ -820,6 +854,7 @@ end
 function FM:Refresh(keepOffset)
     if not (frame and frame:IsShown()) then return end
     local s = Session()
+    if s then RefreshPrices(s) end
     local t = s and Totals(s)
     -- Gold per hour, big, and the session line.
     FM.PaintHead(s, t)
@@ -864,6 +899,9 @@ local function Init()
     frame:Place({ "CENTER", UIParent, "CENTER", 320, 40 })
     frame:SetScale(ns.db.opts.scale or 1)
     frame:SetFrameStrata("HIGH")
+    -- Drag the corner: the width always, the height while the list is folded out
+    -- (folded in, the window is as tall as its stats). Double-click: default size.
+    St.Resizable(frame, 260, 150, 800, 1100, function() FM:Refresh(true) end)
     frame:Hide()
     FM:ApplyKeepOpen()
     -- The X closes it for good (until opened again); anything else that hides it
@@ -1010,6 +1048,9 @@ local function Init()
             GameTooltip:AddLine(format(L["Without AH price: %d  ·  without disenchant price: %d"], t.noAH, t.noDE), 0.6, 0.6, 0.6, true)
         end
         GameTooltip:AddLine(L["With more than one: each item counts with the highest of them."], 0.6, 0.6, 0.6, true)
+        if (s.disenchanted or 0) > 0 then
+            GameTooltip:AddLine(format(L["%d disenchanted: taken out, their materials count."], s.disenchanted), 0.6, 0.6, 0.6, true)
+        end
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(L["Click the line at the top to change what counts."], 0.8, 0.8, 0.8)
         GameTooltip:AddLine(L["Right-click: post to the group or guild chat"], 0.8, 0.8, 0.8)
@@ -1150,23 +1191,89 @@ end
 function FM:Enabled() return not (ns.db and ns.db.opts.farmOn == false) end
 
 local events = CreateFrame("Frame")
-local FARM_EVENTS = { "PLAYER_XP_UPDATE", "CHAT_MSG_COMBAT_XP_GAIN" }
+local FARM_EVENTS = { "PLAYER_XP_UPDATE", "CHAT_MSG_COMBAT_XP_GAIN", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
+
+-------------------------------------------------------------------------------
+--  Disenchanting: the item goes out of the session, its dust / essences / shards
+--  come in as loot ("You receive loot") and count instead. Without this the
+--  item and what it turned into would both count.
+--  Which item: the bag slot clicked while the spell waits for a target (the hooks
+--  below), else the item name the game gives with the cast (UNIT_SPELLCAST_SENT).
+-------------------------------------------------------------------------------
+local DISENCHANT = 13262
+local deClicked          -- link of the bag item clicked while a spell waits for its target
+local deCasts = {}       -- castGUID -> { link, name }
+
+local GetBagLink = (C_Container and C_Container.GetContainerItemLink) or _G.GetContainerItemLink
+local function OnBagClick(bag, slot)
+    if SpellIsTargeting and SpellIsTargeting() and GetBagLink then
+        local ok, link = pcall(GetBagLink, bag, slot)
+        if ok and type(link) == "string" then deClicked = link end
+    end
+end
+for _, api in ipairs({ { C_Container, "UseContainerItem" }, { C_Container, "PickupContainerItem" },
+                       { _G, "UseContainerItem" }, { _G, "PickupContainerItem" } }) do
+    if api[1] and type(api[1][api[2]]) == "function" then
+        if api[1] == _G then hooksecurefunc(api[2], OnBagClick) else hooksecurefunc(api[1], api[2], OnBagClick) end
+    end
+end
+
+-- Take one of the disenchanted item out of the running session (if it is in it).
+local function RemoveDisenchanted(c)
+    local s = Session()
+    if not (s and c) then return end
+    local id = c.link and GetItemInfoInstant(c.link)
+    if not (id and s.items[id]) and c.name then
+        for itemID, it in pairs(s.items) do
+            if it.name == c.name then id = itemID break end
+        end
+    end
+    local it = id and s.items[id]
+    if not (it and it.n > 0) then return end
+    it.n = it.n - 1
+    if it.n <= 0 then s.items[id] = nil end
+    s.disenchanted = (s.disenchanted or 0) + 1
+    Changed()
+    FM:Refresh(true)
+    ns.Print(format(L["Disenchanted %s: taken out of the session, the materials count instead."], it.link or it.name or "?"))
+end
 
 function FM:SetEnabled(on)
     ns.db.opts.farmOn = on and true or false
     for _, e in ipairs(FARM_EVENTS) do
-        if on then events:RegisterEvent(e) else events:UnregisterEvent(e) end
+        if not on then
+            events:UnregisterEvent(e)
+        elseif e:find("^UNIT_") and events.RegisterUnitEvent then
+            events:RegisterUnitEvent(e, "player")   -- only your own casts
+        else
+            events:RegisterEvent(e)
+        end
     end
     if not on then
         FM:Pause()                       -- a running session stops counting
         if frame then frame:Hide() end
     end
 end
-events:SetScript("OnEvent", function(_, event, text)
+events:SetScript("OnEvent", function(_, event, text, a2, a3, a4)
     if not ns.db then return end
-    if event == "PLAYER_XP_UPDATE" then
+    if event == "UNIT_SPELLCAST_SENT" then
+        -- unit, target (the item's name for Disenchant), castGUID, spellID
+        local guid = ns.Plain(a3, "string")
+        if ns.Plain(text, "string") == "player" and ns.Plain(a4, "number") == DISENCHANT and guid then
+            deCasts[guid] = { link = deClicked, name = ns.Plain(a2, "string") }
+        end
+        deClicked = nil
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        -- unit, castGUID, spellID
+        if ns.Plain(text, "string") == "player" and ns.Plain(a3, "number") == DISENCHANT then
+            local guid = ns.Plain(a2, "string")
+            local c = guid and deCasts[guid]
+            wipe(deCasts)
+            RemoveDisenchanted(c)
+        end
+    elseif event == "PLAYER_XP_UPDATE" then
         OnXP()
     elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
         local s = Session()

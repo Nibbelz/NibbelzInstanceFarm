@@ -228,7 +228,8 @@ lootEvents:SetScript("OnEvent", function(_, event, text)
         local now = GetMoney()
         local delta = lastMoney and (now - lastMoney) or 0
         lastMoney = now
-        if delta > 0 and GetTime() < pendingUntil then
+        -- Not at a merchant: money from selling is no loot.
+        if delta > 0 and GetTime() < pendingUntil and not merchantOpen then
             pendingUntil = 0
             Dispatch(coinFns, delta)
         elseif delta < 0 and merchantOpen then

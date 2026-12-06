@@ -213,6 +213,9 @@ local DE = {
     ["no price"] = "kein Preis",
     ["No price"] = "Ohne Preis",
     ["Best value (all three)"] = "Bester Wert (alle drei)",
+    -- 1.4.1
+    ["Disenchanted %s: taken out of the session, the materials count instead."] = "%s entzaubert: aus der Session genommen, stattdessen zählen die Materialien.",
+    ["%d disenchanted: taken out, their materials count."] = "%d entzaubert: herausgenommen, ihre Materialien zählen.",
     ["Vendor + AH"] = "Händler + AH",
     ["Vendor + Disenchant"] = "Händler + Entzaubern",
     ["AH + Disenchant"] = "AH + Entzaubern",

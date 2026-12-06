@@ -16,6 +16,17 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.4.1",
+        en = {
+            "Gold per hour: a disenchanted item is taken out of the session, its materials count instead (before both counted).",
+            "The breakdown below Items always adds up now; the most valuable item uses the value that counts; missing prices are looked up again.",
+            "The gold per hour window can be resized: drag the corner at the bottom right (double-click: default size).",
+        },
+        de = {
+            "Gold pro Stunde: Ein entzaubertes Item wird aus der Session genommen, stattdessen zählen die Materialien (vorher zählte beides).",
+            "Die Aufschlüsselung unter Items geht jetzt immer auf; das wertvollste Item nimmt den gezählten Wert; fehlende Preise werden erneut abgefragt.",
+            "Das Gold-pro-Stunde-Fenster ist skalierbar: Ecke unten rechts ziehen (Doppelklick: Standardgröße).",
+        } },
     { "1.4.0",
         en = {
             "Gold per hour adds up now: Coins + Items - Repairs = Total. Below Items you see where their value comes from: Vendor, AH and Disenchant, each with the number of items.",
