@@ -1,5 +1,11 @@
 # Nibbelz Instance Farm
 
+## 1.4.2 (fix)
+
+- **AH value after the auction house cut**: the auction house keeps 5% of every sale, so AH prices now count at 95%. This applies to the AH value of every item, to "Best value" and every mix with AH, and to the stats. A running session takes the new values right after the update (`/reload`); saved sessions in the history keep their values. The item tooltip notes the cut.
+- **Items that leave your bags are taken out of the session**: a key used on a door, a quest item taken away, a potion drunk, an item destroyed ("[item] is no longer in your bags: taken out of the session."). Not when it goes to a merchant, the mailbox, the AH or a trade: then its value turns into money and stays counted. The bank counts as your bags. Only the looted ones count: with 5 from before and 2 looted, the 2 go out only when fewer than 2 are left. The stats tooltip shows how many went out.
+- **Disenchanting: the materials replace the item.** The dust, essences and shards you get count with their AH value, whatever counts; with "Vendor value" they counted nothing before (they have no vendor price), so a disenchanted item just lost its value. Also while the session is paused, when the item was in it. Their tooltip says so.
+
 ## 1.4.1 (fix)
 
 ### Gold per hour: counting

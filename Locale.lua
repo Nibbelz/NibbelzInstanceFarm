@@ -227,6 +227,11 @@ local DE = {
     ["Vendor, AH, disenchant or a mix: with more than one, each item counts with the highest of them."] = "Händler, AH, Entzaubern oder eine Mischung: Bei mehreren zählt jedes Item mit dem höchsten davon.",
     ["Counted (x%d)"] = "Gezählt (x%d)",
     ["Grey item: counts with its vendor value."] = "Graues Item: zählt mit dem Händlerwert.",
+    -- 1.4.2
+    ["AH value: after the 5% auction house cut."] = "AH-Wert: nach Abzug der 5 % Auktionshausgebühr.",
+    ["From disenchanting: replaces the item, counts with its AH value."] = "Aus dem Entzaubern: ersetzt das Item, zählt mit seinem AH-Wert.",
+    ["%s is no longer in your bags: taken out of the session."] = "%s ist nicht mehr in deinen Taschen: aus der Session genommen.",
+    ["%d gone from your bags (used, destroyed): taken out."] = "%d aus den Taschen verschwunden (benutzt, zerstört): herausgenommen.",
 }
 
 local strings = (GetLocale() == "deDE") and DE or {}

@@ -16,6 +16,17 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.4.2",
+        en = {
+            "Gold per hour: AH values have the 5% auction house cut taken off, so they show what a sale really brings in.",
+            "Items that leave your bags (a key used, a quest item taken, an item destroyed) are taken out of the session; selling, mailing, the AH and trades are not.",
+            "Disenchanting: the dust, essences and shards replace the item and count with their AH value, also with \"Vendor value\".",
+        },
+        de = {
+            "Gold pro Stunde: Bei AH-Werten wird die 5 % Auktionshausgebühr abgezogen, sie zeigen also, was ein Verkauf wirklich einbringt.",
+            "Items, die aus den Taschen verschwinden (Schlüssel benutzt, Questitem weg, Item zerstört), werden aus der Session genommen; Verkaufen, Post, AH und Handel nicht.",
+            "Entzaubern: Staub, Essenzen und Splitter ersetzen das Item und zählen mit ihrem AH-Wert, auch bei \"Händlerwert\".",
+        } },
     { "1.4.1",
         en = {
             "Gold per hour: a disenchanted item is taken out of the session, its materials count instead (before both counted).",

@@ -298,13 +298,19 @@ ns.AH_SOURCES = {
     },
 }
 
+-- The auction house keeps 5% of every sale: an AH price is worth 95% of it.
+ns.AH_CUT = 0.05
+
 function ns.AHLookup(itemID, link)
     if not itemID then return nil end
     local want = ns.db and ns.db.opts.ahSource or "auto"
     for _, src in ipairs(ns.AH_SOURCES) do
         if (want == "auto" or want == src.key) and src.available() then
             local p = src.price(itemID, link)
-            if p then return p end
+            if p then
+                p = math.floor(p * (1 - ns.AH_CUT))
+                if p > 0 then return p end
+            end
         end
     end
     return nil

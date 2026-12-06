@@ -88,6 +88,9 @@ function FM.Base(key) return BASE_BY_KEY[key or Opts().farmValue or "best"] or B
 -- AH wins, then disenchant, then the vendor.
 local PICK = { "ah", "de", "vendor" }
 local function ItemSource(it, basis)
+    -- Dust / essences / shards from disenchanting replace the item they came from:
+    -- they count with their AH value (they have no vendor price), whatever counts.
+    if (it.matN or 0) > 0 and (it.ah or 0) > 0 then return "ah", it.ah end
     if it.q == 0 and Opts().farmGreyVendor ~= false then
         if (it.sell or 0) > 0 then return "vendor", it.sell end
         return nil, 0
@@ -120,9 +123,12 @@ end
 -- Prices are read when an item is looted. An AH or disenchant price the price addon
 -- did not have yet (not loaded, no scan), or a vendor price of an item the game
 -- had not loaded, would stay 0: ask again, at most every 2 minutes.
+-- Not saved: after a login or /reload the prices are asked again right away.
+local pricesAt = {}
 local function RefreshPrices(s)
-    if time() - (s.pricesAt or 0) < 120 then return false end
-    s.pricesAt = time()
+    if time() - (pricesAt[s] or 0) < 120 then return false end
+    pricesAt[s] = time()
+    s.pricesAt = nil
     local changed = false
     for id, it in pairs(s.items or {}) do
         local ah = ns.AHLookup(id, it.link)
@@ -358,9 +364,14 @@ end
 -------------------------------------------------------------------------------
 --  What you loot, spend and gain
 -------------------------------------------------------------------------------
-local function AddItem(link, count)
+-- Until when loot counts as the materials of a disenchant (GetTime()).
+local deUntil = 0
+
+-- mat: dust / essences / shards of a disenchanted item of the session; they come
+-- in also while the session is paused, since they replace that item.
+local function AddItem(link, count, mat)
     local s = Session()
-    if not (s and s.since) then return end
+    if not (s and (s.since or mat)) then return end
     FM.ItemInfo(link, function(id, info)
         local it = s.items[id]
         if not it then
@@ -369,6 +380,7 @@ local function AddItem(link, count)
             s.items[id] = it
         end
         it.n = it.n + count
+        if mat then it.matN = (it.matN or 0) + count end
         Changed()
         CheckGoal(s)
         FM:Refresh(true)
@@ -390,11 +402,13 @@ end
 
 -- Loot and coins: while a session runs, or when auto start may start one.
 local function WantLoot()
-    return FM:Enabled() and (FM:IsRunning() or (Opts().farmAutoStart and not Session()) or false)
+    return FM:Enabled() and (FM:IsRunning() or (Opts().farmAutoStart and not Session())
+        or (Session() and GetTime() < deUntil) or false)
 end
 ns.OnOwnLoot(WantLoot, function(link, count)
-    AutoStart()
-    AddItem(link, count)
+    local mat = Session() and GetTime() < deUntil
+    if not mat then AutoStart() end
+    AddItem(link, count, mat)
 end)
 ns.OnCoins(WantLoot, function(copper)
     AutoStart()
@@ -698,6 +712,12 @@ local function Make(l)
             end
             if it.q == 0 and Opts().farmGreyVendor ~= false then
                 GameTooltip:AddLine(L["Grey item: counts with its vendor value."], 0.6, 0.6, 0.6, true)
+            end
+            if (it.matN or 0) > 0 then
+                GameTooltip:AddLine(L["From disenchanting: replaces the item, counts with its AH value."], 0.6, 0.6, 0.6, true)
+            end
+            if (it.ah or 0) > 0 then
+                GameTooltip:AddLine(L["AH value: after the 5% auction house cut."], 0.6, 0.6, 0.6, true)
             end
             if FM.Ignored(item.id) then GameTooltip:AddLine(L["Not counted"], 1, 0.5, 0.4) end
             GameTooltip:AddLine(L["Right-click: count it or not"], 0.6, 0.6, 0.6)
@@ -1051,6 +1071,9 @@ local function Init()
         if (s.disenchanted or 0) > 0 then
             GameTooltip:AddLine(format(L["%d disenchanted: taken out, their materials count."], s.disenchanted), 0.6, 0.6, 0.6, true)
         end
+        if (s.gone or 0) > 0 then
+            GameTooltip:AddLine(format(L["%d gone from your bags (used, destroyed): taken out."], s.gone), 0.6, 0.6, 0.6, true)
+        end
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(L["Click the line at the top to change what counts."], 0.8, 0.8, 0.8)
         GameTooltip:AddLine(L["Right-click: post to the group or guild chat"], 0.8, 0.8, 0.8)
@@ -1191,7 +1214,9 @@ end
 function FM:Enabled() return not (ns.db and ns.db.opts.farmOn == false) end
 
 local events = CreateFrame("Frame")
-local FARM_EVENTS = { "PLAYER_XP_UPDATE", "CHAT_MSG_COMBAT_XP_GAIN", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }
+local FARM_EVENTS = { "PLAYER_XP_UPDATE", "CHAT_MSG_COMBAT_XP_GAIN", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",
+    "BAG_UPDATE_DELAYED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
+    "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "TRADE_SHOW", "TRADE_CLOSED" }
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
 
@@ -1205,6 +1230,7 @@ events:RegisterEvent("PLAYER_LOGOUT")
 local DISENCHANT = 13262
 local deClicked          -- link of the bag item clicked while a spell waits for its target
 local deCasts = {}       -- castGUID -> { link, name }
+local deSent = 0         -- GetTime() of the last Disenchant cast started
 
 local GetBagLink = (C_Container and C_Container.GetContainerItemLink) or _G.GetContainerItemLink
 local function OnBagClick(bag, slot)
@@ -1223,7 +1249,11 @@ end
 -- Take one of the disenchanted item out of the running session (if it is in it).
 local function RemoveDisenchanted(c)
     local s = Session()
-    if not (s and c) then return end
+    if not s then return end
+    -- The loot of the next seconds is what the item turned into (counts even paused
+    -- when the item was in the session, see AddItem).
+    if s.since then deUntil = GetTime() + 5 end
+    if not c then return end
     local id = c.link and GetItemInfoInstant(c.link)
     if not (id and s.items[id]) and c.name then
         for itemID, it in pairs(s.items) do
@@ -1232,12 +1262,93 @@ local function RemoveDisenchanted(c)
     end
     local it = id and s.items[id]
     if not (it and it.n > 0) then return end
+    deUntil = GetTime() + 5
     it.n = it.n - 1
+    if it.matN then it.matN = math.min(it.matN, it.n) end
     if it.n <= 0 then s.items[id] = nil end
     s.disenchanted = (s.disenchanted or 0) + 1
     Changed()
     FM:Refresh(true)
     ns.Print(format(L["Disenchanted %s: taken out of the session, the materials count instead."], it.link or it.name or "?"))
+end
+
+-------------------------------------------------------------------------------
+--  Items that leave your bags: a key used on a door, a quest item taken away, a
+--  potion drunk, an item destroyed. Their value goes out of the session.
+--  Not when they go to a merchant, the mailbox, the AH or a trade: that is the
+--  value being turned into money (it stays counted). The bank counts as bags.
+--  Only the looted ones: you had 5 before and looted 2, the 2 go out only when
+--  fewer than 2 are left. it.seen = the count last seen, it.out = handed over.
+-------------------------------------------------------------------------------
+local HANDOVER = { MERCHANT_SHOW = "merchant", MERCHANT_CLOSED = "merchant", MAIL_SHOW = "mail",
+    MAIL_CLOSED = "mail", AUCTION_HOUSE_SHOW = "ah", AUCTION_HOUSE_CLOSED = "ah",
+    TRADE_SHOW = "trade", TRADE_CLOSED = "trade" }
+local handOpen, handUntil = {}, 0
+local function HandingOver()
+    return next(handOpen) ~= nil or GetTime() < handUntil
+end
+
+local KEYRING = _G.KEYRING_CONTAINER or -2
+local NumSlots = (C_Container and C_Container.GetContainerNumSlots) or _G.GetContainerNumSlots
+local SlotID = (C_Container and C_Container.GetContainerItemID) or _G.GetContainerItemID
+local function SlotCount(bag, slot)
+    if C_Container and C_Container.GetContainerItemInfo then
+        local info = C_Container.GetContainerItemInfo(bag, slot)
+        return info and info.stackCount or 0
+    end
+    local _, n = GetContainerItemInfo(bag, slot)
+    return n or 0
+end
+-- Keys on the key ring (Classic), in case the item count leaves them out.
+local function KeyRing()
+    local keys = {}
+    if not (NumSlots and SlotID) then return keys end
+    local ok, n = pcall(NumSlots, KEYRING)
+    for slot = 1, (ok and n or 0) do
+        local id = SlotID(KEYRING, slot)
+        if id then keys[id] = (keys[id] or 0) + SlotCount(KEYRING, slot) end
+    end
+    return keys
+end
+
+local function CheckBags()
+    local s = Session()
+    if not (s and s.items) then return end
+    -- Disenchanting takes its own item out; an item on the cursor is not gone yet.
+    if GetTime() - deSent < 6 or GetTime() < deUntil or (CursorHasItem and CursorHasItem()) then return end
+    local handing, keys, gone = HandingOver(), nil, nil
+    for id, it in pairs(s.items) do
+        local have = GetItemCount(id, true) or 0
+        if IsEquippedItem and IsEquippedItem(id) then have = have + 1 end
+        if not keys then
+            local ok, k = pcall(KeyRing)
+            keys = ok and k or {}
+        end
+        have = math.max(have, keys[id] or 0)
+        local keep = math.max(0, it.n - (it.out or 0))
+        if it.seen and have < it.seen and have < keep then
+            if handing then
+                it.out = it.n - have
+            else
+                local n = keep - have
+                it.n = it.n - n
+                if it.matN then it.matN = math.min(it.matN, it.n) end
+                gone = gone or {}
+                gone[#gone + 1] = { it = it, n = n }
+                s.gone = (s.gone or 0) + n
+                if it.n <= 0 then s.items[id] = nil end
+            end
+        end
+        it.seen = have
+    end
+    if gone then
+        Changed()
+        FM:Refresh(true)
+        for _, g in ipairs(gone) do
+            local name = (g.it.link or g.it.name or "?") .. (g.n > 1 and ("x" .. g.n) or "")
+            ns.Print(format(L["%s is no longer in your bags: taken out of the session."], name))
+        end
+    end
 end
 
 function FM:SetEnabled(on)
@@ -1248,7 +1359,7 @@ function FM:SetEnabled(on)
         elseif e:find("^UNIT_") and events.RegisterUnitEvent then
             events:RegisterUnitEvent(e, "player")   -- only your own casts
         else
-            events:RegisterEvent(e)
+            pcall(events.RegisterEvent, events, e)
         end
     end
     if not on then
@@ -1263,6 +1374,7 @@ events:SetScript("OnEvent", function(_, event, text, a2, a3, a4)
         local guid = ns.Plain(a3, "string")
         if ns.Plain(text, "string") == "player" and ns.Plain(a4, "number") == DISENCHANT and guid then
             deCasts[guid] = { link = deClicked, name = ns.Plain(a2, "string") }
+            deSent = GetTime()
         end
         deClicked = nil
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -1272,6 +1384,16 @@ events:SetScript("OnEvent", function(_, event, text, a2, a3, a4)
             local c = guid and deCasts[guid]
             wipe(deCasts)
             RemoveDisenchanted(c)
+        end
+    elseif event == "BAG_UPDATE_DELAYED" then
+        CheckBags()
+    elseif HANDOVER[event] then
+        -- Merchant, mailbox, AH, trade: open, and 3 seconds after closing.
+        if event:find("_SHOW$") then
+            handOpen[HANDOVER[event]] = true
+        else
+            handOpen[HANDOVER[event]] = nil
+            handUntil = GetTime() + 3
         end
     elseif event == "PLAYER_XP_UPDATE" then
         OnXP()
