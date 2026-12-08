@@ -16,6 +16,13 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.4.6",
+        en = {
+            "Item names in the chat lines no longer start with \"||cnIQ3:\"; they show in their quality colour.",
+        },
+        de = {
+            "Itemnamen in den Chatzeilen beginnen nicht mehr mit \"||cnIQ3:\", sie erscheinen in ihrer Qualitätsfarbe.",
+        } },
     { "1.4.5",
         en = {
             "Fix: logging in on another character no longer takes the items of the running session out of it.",

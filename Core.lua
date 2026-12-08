@@ -37,8 +37,23 @@ function ns.MyName()
     return myName
 end
 
+-- Item links of this client carry their colour as "|cnIQ3:" (quality 3), which
+-- print() shows as plain text. Turned into the usual "|cffRRGGBB" colour.
+local function QualityHex(q)
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[tonumber(q)]
+    if c and c.hex then return c.hex end
+    if c and c.r then
+        return format("|cff%02x%02x%02x", floor(c.r * 255 + 0.5), floor(c.g * 255 + 0.5), floor(c.b * 255 + 0.5))
+    end
+    return "|cffffffff"
+end
+function ns.FixLinks(text)
+    if type(text) ~= "string" then return text end
+    return (text:gsub("|cnIQ(%d+):", QualityHex))
+end
+
 function ns.Print(msg)
-    print("|cff0cd29fNibbelz|r Instance Farm " .. tostring(msg))
+    print("|cff0cd29fNibbelz|r Instance Farm " .. ns.FixLinks(tostring(msg)))
 end
 
 function ns.ClassName(name, class)

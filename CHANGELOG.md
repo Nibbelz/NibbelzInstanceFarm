@@ -1,5 +1,9 @@
 # Nibbelz Instance Farm
 
+## 1.4.6 (fix)
+
+- **Item names in the chat lines show correctly**: this client gives item links with the colour as `|cnIQ3:`, which the addon's chat lines ("... is no longer in your bags", "Disenchanted ...") showed as plain text before the name. It is turned into the item's quality colour now.
+
 ## 1.4.5 (fix)
 
 - **Fix: logging in on another character no longer empties the running session.** The session is account-wide; since 1.4.2 the bag check took every item that this character does not carry out of it as "gone" (also right at login, when the bags can still read empty). Now the check starts again from the bags of the character at every login and `/reload`.
