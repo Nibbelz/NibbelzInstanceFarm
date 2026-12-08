@@ -16,6 +16,37 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.4.5",
+        en = {
+            "Fix: logging in on another character no longer takes the items of the running session out of it.",
+            "Disenchanting: the materials count only when the item came from the session.",
+            "The disenchant value has the 5% auction house cut taken off too.",
+        },
+        de = {
+            "Fix: Einloggen mit einem anderen Charakter nimmt die Items der laufenden Session nicht mehr heraus.",
+            "Entzaubern: Die Materialien zählen nur, wenn das Item aus der Session stammt.",
+            "Beim Entzauberungswert wird jetzt auch die 5 % Auktionshausgebühr abgezogen.",
+        } },
+    { "1.4.4",
+        en = {
+            "Stands on its own: its own font (Barlow Condensed) instead of the one of EllesmereUI / ElvUI, no link to Nibbelz Loot or Nova Instance Tracker. AH price addons stay optional.",
+        },
+        de = {
+            "Komplett eigenständig: eigene Schrift (Barlow Condensed) statt der von EllesmereUI / ElvUI, keine Verbindung mehr zu Nibbelz Loot oder Nova Instance Tracker. AH-Preisaddons bleiben optional.",
+        } },
+    { "1.4.3",
+        en = {
+            "Fix: Lua error \"Farm.lua:1321: attempt to call a nil value\" on every bag change (the item count is asked the new way).",
+            "Disenchanting takes the item out of the session reliably, also with bag addons (Bagnon, Baganator).",
+            "The older styles EllesmereUI, Naowh, Naowh Midnight and Dark are gone (Naowh becomes Midnight, the others Nibbelz style).",
+            "Works without other addons: without EllesmereUI or ElvUI, buttons showed no text. Now the game font is used then.",
+        },
+        de = {
+            "Fix: Lua-Fehler \"Farm.lua:1321: attempt to call a nil value\" bei jeder Taschenänderung (die Itemanzahl wird über die neue Schnittstelle abgefragt).",
+            "Entzaubern nimmt das Item jetzt zuverlässig aus der Session, auch mit Taschen-Addons (Bagnon, Baganator).",
+            "Die älteren Stile EllesmereUI, Naowh, Naowh Midnight und Dark sind entfernt (Naowh wird zu Midnight, die anderen zu Nibbelz-Stil).",
+            "Läuft ohne andere Addons: Ohne EllesmereUI oder ElvUI hatten Buttons keine Schrift. Jetzt wird dann die Spielschrift genommen.",
+        } },
     { "1.4.2",
         en = {
             "Gold per hour: AH values have the 5% auction house cut taken off, so they show what a sale really brings in.",

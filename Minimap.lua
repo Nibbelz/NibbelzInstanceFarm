@@ -1,8 +1,8 @@
--- Minimap.lua: a round minimap button (same look as Nibbelz Loot's, with the bag
+-- Minimap.lua: a round minimap button (with the bag
 -- icon). Left-click: options, right-click: gold per hour, Shift + left-click:
 -- instances, Shift + right-click: limit bar, drag: move it. The tooltip is the
 -- same as the addon compartment's (ns.FillTooltip in Core.lua).
--- Named like other addon buttons so EllesmereUI's minimap button bar can collect it.
+-- Named like other addon buttons, so minimap button bars can collect it.
 local _, ns = ...
 local L = ns.L
 
@@ -13,7 +13,7 @@ local MM = {}
 ns.Minimap = MM
 
 local ICON = "Interface\\Icons\\INV_Misc_Bag_10_Blue"
-local DEFAULT_ANGLE = 225   -- a bit below Nibbelz Loot's button (200), so they do not overlap
+local DEFAULT_ANGLE = 225   -- where the button sits at first (degrees)
 local button
 
 -- Which quadrants of the minimap are round (LibDBIcon's table), for square minimaps.

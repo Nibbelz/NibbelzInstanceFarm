@@ -1,7 +1,6 @@
 -- StyleChoice.lua: on the very first start after installing, a window asks which
 -- look you want: the Nibbelz style or the Classic style (the WoW Forever UI).
--- Core.lua sets opts.chooseStyle on a fresh install, but not when the style was
--- taken over from Nibbelz Loot (it was chosen there already); the choice clears it.
+-- Core.lua sets opts.chooseStyle on a fresh install; the choice clears it.
 -- The style can be changed later in Options > General; /nif style opens this again.
 local _, ns = ...
 local St, L = ns.St, ns.L

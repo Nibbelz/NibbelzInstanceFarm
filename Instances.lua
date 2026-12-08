@@ -430,8 +430,8 @@ local function CheckUnit(unit)
     if ok2 then CheckGUID(guid) end
 end
 
--- The game's lines about resets ("X has been reset.") and about the limit. Like
--- Nova Instance Tracker: "Cannot reset X. There are players still inside" also
+-- The game's lines about resets ("X has been reset.") and about the limit.
+-- "Cannot reset X. There are players still inside" also
 -- resets it for everyone outside. The entries of that instance count as reset, so
 -- going in again is a new instance even with the same number.
 local PREFIX = "NibbelzIF"
@@ -441,7 +441,7 @@ local function Pattern(f)
     if type(f) ~= "string" then return nil end
     return "^" .. f:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%s", "(.+)") .. "$"
 end
-local resetPatterns, novaPattern
+local resetPatterns
 
 local function MarkReset(name)
     local any = false
@@ -456,7 +456,6 @@ end
 
 -- Reset by this character as the group leader: tell the group's addons (they may
 -- not see the game's line), and the chat when switched on (opts.instResetMsg).
--- Not in the chat when Nova Instance Tracker is loaded: it posts its own line.
 local function TellGroup(name)
     if not (IsInGroup() and UnitIsGroupLeader("player")) then return end
     local chat = IsInRaid() and "RAID" or "PARTY"
@@ -466,8 +465,7 @@ local function TellGroup(name)
     ns.Debounce("instReset", 1, function()
         local names = table.concat(IT.resetNames or {}, ", ")
         IT.resetNames = nil
-        local nova = (C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded)("NovaInstanceTracker")
-        if ns.db.opts.instResetMsg ~= false and not nova and IsInGroup() then
+        if ns.db.opts.instResetMsg ~= false and IsInGroup() then
             pcall(SendChatMessage, format(L["Instances reset: %s"], names), IsInRaid() and "RAID" or "PARTY")
         end
     end)
@@ -494,21 +492,12 @@ local function OnSystem(text)
     end
 end
 
--- A reset by the group leader, from our addon (addon message) or from Nova
--- Instance Tracker ("[NIT] X has been reset." in the group chat).
+-- A reset by the group leader, told by the leader's Nibbelz Instance Farm (addon message).
 local function ResetByLeader(name, who)
     if MarkReset(name) and ns.db.opts.instMsg ~= false then
         ns.Print(format(L["%s was reset by the group leader (%s)."], "|cffffffff" .. name .. "|r", who or "?"))
     end
     ns.Farm:InstanceReset(name)
-end
-
-local function OnGroupChat(text, sender)
-    text = Plain(text, "string")
-    if not (text and text:find("^%[NIT%] ")) then return end
-    if not novaPattern then novaPattern = Pattern(INSTANCE_RESET_SUCCESS or "%s has been reset.") end
-    local name = novaPattern and text:sub(7):match(novaPattern)
-    if name then ResetByLeader(name, Plain(sender, "string") and Ambiguate(sender, "short")) end
 end
 
 local function OnAddonMessage(prefix, text, sender)
@@ -1010,8 +999,7 @@ end
 function IT:Enabled() return not (ns.db and ns.db.opts.instOn == false) end
 
 local events = CreateFrame("Frame")
-local TRACK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "CHAT_MSG_SYSTEM", "CHAT_MSG_ADDON",
-    "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }
+local TRACK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "CHAT_MSG_SYSTEM", "CHAT_MSG_ADDON" }
 
 function IT:SetEnabled(on)
     ns.db.opts.instOn = on and true or false
@@ -1066,7 +1054,5 @@ events:SetScript("OnEvent", function(_, event, a1, a2, _, a4)
         OnSystem(a1)
     elseif event == "CHAT_MSG_ADDON" then
         OnAddonMessage(a1, a2, a4)
-    else   -- group chat
-        OnGroupChat(a1, a2)
     end
 end)

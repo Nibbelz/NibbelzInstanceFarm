@@ -2,7 +2,7 @@
 
 ![Nibbelz Instance Farm](media/banner.png)
 
-Gold per hour and an instance tracker for WoW Forever. Formerly part of **Nibbelz Loot**; on the first start it takes over your farm sessions, instance list and settings from it.
+Gold per hour and an instance tracker for WoW Forever. Stands on its own: no other addon is needed (AH prices optional, see below).
 
 ## Features
 - **Gold per hour**: a small window for farming sessions. Counts your loot and coins, minus repairs and purchases, and shows vendor, AH and disenchant value, the most valuable item, XP and kills, gold per hour and a history of sessions. A gold goal shows the progress and the time left; the "Zones" tab shows where farming pays best. Optionally (off by default) it asks to start when you enter an instance and saves the session when the instance is reset.
@@ -10,7 +10,7 @@ Gold per hour and an instance tracker for WoW Forever. Formerly part of **Nibbel
 - **Limit bar**: a small bar with just "2/5 Instances" and a countdown when full.
 - **Instance window**: the five places of the hour with their countdowns, a reset button that tells the group, gold looted per run. On-screen warning when the limit is full and when an instance is free again; optionally a day limit (30 in 24 hours, off: WoW Forever has none).
 - **AH prices** from TradeSkillMaster, Auctionator, Auctioneer or NaowhForever; disenchant value from TSM or Auctionator / NaowhForever.
-- Same window styles as Nibbelz Loot, including the six new ones (Turquoise, Midnight, Frost, Arcane, Graphite, Gold) with round, soft or square corners. Each feature can be switched off completely.
+- Window styles, including the six new ones (Turquoise, Midnight, Frost, Arcane, Graphite, Gold) with round, soft or square corners. Own font (Barlow Condensed, SIL Open Font License), no font of another addon. Each feature can be switched off completely.
 
 ## Commands
 | Command | What it does |

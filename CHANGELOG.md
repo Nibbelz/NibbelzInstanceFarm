@@ -1,5 +1,27 @@
 # Nibbelz Instance Farm
 
+## 1.4.5 (fix)
+
+- **Fix: logging in on another character no longer empties the running session.** The session is account-wide; since 1.4.2 the bag check took every item that this character does not carry out of it as "gone" (also right at login, when the bags can still read empty). Now the check starts again from the bags of the character at every login and `/reload`.
+- The item link for Auctioneer prices is asked the new way (`C_Item.GetItemInfo`), like the item count in 1.4.3.
+- **Disenchanting: materials count only for an item of the session.** Disenchanting an item that was in your bags before (not looted in this session) no longer adds its dust, essences or shards to the session. The loot of the seconds after the cast waits until it is clear which item was disenchanted.
+- **Disenchant value after the auction house cut**: like the AH value since 1.4.2, the disenchant value (the AH value of the materials) now counts at 95%. Items of a running session get the new value at the next login or `/reload`.
+
+## 1.4.4
+
+- **Stands on its own, no other addon needed**:
+  - **Own font**: the styles took the Expressway font from EllesmereUI or ElvUI when one of them was installed. The addon now brings its own font, Barlow Condensed (SIL Open Font License, in `media/fonts`), and falls back to the game font if it cannot be loaded. No font of another addon is used. After updating, restart the game once (a `/reload` does not load new files).
+  - **No link to Nibbelz Loot any more**: the one-time takeover of farm sessions, instance list and settings from Nibbelz Loot is gone (it ran on the first start of 1.0.0 and is done), and Nibbelz Loot's minimap tooltip no longer reads this addon.
+  - **No link to Nova Instance Tracker any more**: its "[NIT] X has been reset." line in the group chat is no longer read, and the reset line in the chat is posted also when Nova is loaded. Resets by the group leader still reach every member with Nibbelz Instance Farm.
+  - AH and disenchant prices still come from TSM, Auctionator, Auctioneer or NaowhForever when one is installed; without them the addon works with vendor values.
+
+## 1.4.3 (fix)
+
+- Fixed the Lua error `Farm.lua:1321: attempt to call a nil value` on every bag change since 1.4.2: the game only has the item count as `C_Item.GetItemCount`. Items that leave your bags are taken out of the session now as described in 1.4.2.
+- **Disenchanting takes the item out reliably**: it was often left in the session, because the item was only found through the click on its bag slot (missed with bag addons like Bagnon or Baganator) or the item name the game sends with the cast (often empty). Now the item that is missing from your bags right after the cast is the disenchanted one.
+- **Older window styles removed**: EllesmereUI, Naowh, Naowh Midnight and Dark. A saved choice of them switches by itself: Naowh and Naowh Midnight become the new Midnight, EllesmereUI and Dark become Nibbelz style. Left are the six new styles (Turquoise, Midnight, Frost, Arcane, Graphite, Gold), Nibbelz style and Classic.
+- **Works without other addons**: the Expressway font was taken from the EllesmereUI folder. Without it, buttons, edit boxes and the dropdown lines showed no text. Now Expressway is used only when an addon has it (EllesmereUI, ElvUI or a SharedMedia font); otherwise every text uses the game font.
+
 ## 1.4.2 (fix)
 
 - **AH value after the auction house cut**: the auction house keeps 5% of every sale, so AH prices now count at 95%. This applies to the AH value of every item, to "Best value" and every mix with AH, and to the stats. A running session takes the new values right after the update (`/reload`); saved sessions in the history keep their values. The item tooltip notes the cut.

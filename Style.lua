@@ -7,10 +7,6 @@
 --              (opts.corners) and a title bar with a line or filled (opts.header)
 --   nibbelz    the Nibbelz style: flat and square, darkened title bar, turquoise line
 --   classic    Blizzard: dialog frame, gold titles, the red panel buttons
---   ellesmere  EllesmereUI: warm near-black panels, 1px white-alpha lines, its accent colour
---   naowh      NaowhForever: graphite panels, blue accent
---   midnight   NaowhForever's midnight: deep blue panels, soft blue accent
---   dark       ElvUI-like: flat black, black 1px borders, outlined font, class colour accent
 local ADDON, ns = ...
 local St = {}
 ns.St = St
@@ -20,11 +16,15 @@ local floor, max, min, format = math.floor, math.max, math.min, string.format
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\media\\"
 local CORNER, RING, SHADOW = MEDIA .. "corner", MEDIA .. "ring", MEDIA .. "shadow"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
+-- The addon's own font: Barlow Condensed Medium (SIL Open Font License, see
+-- media\fonts\BarlowCondensed-OFL.txt). Every text falls back to the game font
+-- if it cannot be loaded. No font of another addon is used.
+local FONT = MEDIA .. "fonts\\BarlowCondensed-Medium.ttf"
 
 -- The six colour sets of the new design (see _design/nibbelz-design.html).
 local function New(key, label, panel, inset, bar, acc, acc2, line)
     return { key = key, label = label, new = true, titleBar = true, closeX = true,
-        button = "filled", check = "toggle", font = "expressway",
+        button = "filled", check = "toggle", font = "own",
         panel = { panel[1], panel[2], panel[3], 0.97 }, inset = { inset[1], inset[2], inset[3], 0.9 },
         btn = { 1, 1, 1, 0.06 }, bar = bar, line = { line[1], line[2], line[3] }, lineMul = line[4] * 10,
         accent = acc, accentText = acc2, section = { acc2[1], acc2[2], acc2[3], 1 } }
@@ -45,10 +45,10 @@ St.THEMES = {
         { 0.910, 0.722, 0.290 }, { 0.949, 0.800, 0.451 }, { 1, 0.949, 0.851, 0.15 }),
     -- The look of Nibbelz Debuff Gradiant: neutral #111 panels, a darkened title bar
     -- with a thin turquoise line, "NIBBELZ" + title, flat buttons with a turquoise
-    -- hover edge, switches instead of boxes, Expressway font.
+    -- hover edge, switches instead of boxes, the addon's own font.
     { key = "nibbelz", label = "Nibbelz style", titleBar = true, closeX = true, button = "flat", check = "toggle",
       panel = { 0.067, 0.067, 0.067, 0.97 }, inset = { 0, 0, 0, 0.3 }, btn = { 1, 1, 1, 0.06 },
-      line = { 1, 1, 1 }, lineMul = 1, accent = { 0.047, 0.824, 0.624 }, font = "expressway",
+      line = { 1, 1, 1 }, lineMul = 1, accent = { 0.047, 0.824, 0.624 }, font = "own",
       section = { 0.047, 0.824, 0.624, 1 } },
     -- The WoW Forever UI: the game menu's dialog frame (dark, metal corners), the red
     -- buttons with gold text, gold headers with a bronze line, Blizzard check boxes.
@@ -56,19 +56,6 @@ St.THEMES = {
       panel = { 0.03, 0.025, 0.02, 0.94 }, inset = { 0, 0, 0, 0.4 }, btn = { 0.2, 0.04, 0.02, 0.9 },
       line = { 0.72, 0.56, 0.3 }, lineMul = 3, accent = { 1, 0.82, 0 }, title = { 1, 0.82, 0 },
       section = { 1, 0.82, 0, 1 } },
-    -- Older styles, still selectable.
-    { key = "ellesmere", label = "EllesmereUI", old = true,
-      panel = { 0.069, 0.058, 0.047, 0.97 }, inset = { 0.103, 0.095, 0.088, 0.55 }, btn = { 0.089, 0.080, 0.072, 0.60 },
-      line = { 1, 1, 1 }, lineMul = 1, accent = "eui", font = "eui" },
-    { key = "naowh", label = "Naowh", old = true,
-      panel = { 0.098, 0.106, 0.114, 0.97 }, inset = { 0.118, 0.125, 0.133, 0.9 }, btn = { 0.15, 0.16, 0.17, 0.9 },
-      line = { 1, 1, 1 }, lineMul = 0.9, accent = { 0, 0.569, 0.929 } },
-    { key = "midnight", label = "Naowh Midnight", old = true,
-      panel = { 0.043, 0.063, 0.125, 0.97 }, inset = { 0.082, 0.11, 0.188, 0.9 }, btn = { 0.1, 0.13, 0.22, 0.9 },
-      line = { 0.6, 0.7, 1 }, lineMul = 1.2, accent = { 0.357, 0.549, 1 } },
-    { key = "dark", label = "Dark", old = true,
-      panel = { 0.04, 0.04, 0.04, 0.93 }, inset = { 0.08, 0.08, 0.08, 0.85 }, btn = { 0.1, 0.1, 0.1, 0.95 },
-      line = { 0, 0, 0 }, lineMul = 10, accent = "class", outline = "OUTLINE" },
 }
 local THEME_BY_KEY = {}
 for _, t in ipairs(St.THEMES) do THEME_BY_KEY[t.key] = t end
@@ -92,22 +79,11 @@ local accent = { 0.05, 0.82, 0.62 }
 local fontPath = STANDARD_TEXT_FONT
 
 function St.RefreshAccent()
-    local a = theme.accent
-    if a == "eui" then
-        local eui = _G.EllesmereUI
-        if eui and eui.GetAccentColor then
-            local ok, r, g, b = pcall(eui.GetAccentColor)
-            if ok and type(r) == "number" then accent = { r, g, b } return end
-        end
-        accent = { 0.05, 0.82, 0.62 }
-    elseif a == "class" then
-        local _, class = UnitClass("player")
-        local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-        accent = c and { c.r, c.g, c.b } or { 0.9, 0.9, 0.9 }
-    else
-        accent = a
-    end
+    accent = theme.accent
 end
+
+-- Styles removed in 1.4.3 and what a saved choice of them becomes.
+St.REMOVED = { midnight = "nbzmidnight", naowh = "nbzmidnight", ellesmere = "nibbelz", dark = "nibbelz" }
 
 -- corners / header only count for the new styles (opts.corners, opts.header).
 function St.ApplyTheme(key, corners, header)
@@ -123,19 +99,10 @@ function St.ApplyTheme(key, corners, header)
         St.filled = header == "filled"
     end
     fontPath = STANDARD_TEXT_FONT
-    if theme.font == "eui" then
-        local eui = _G.EllesmereUI
-        if eui and eui.GetFontPath then
-            local ok, path = pcall(eui.GetFontPath)
-            if ok and type(path) == "string" and path ~= "" then fontPath = path end
-        end
-    elseif theme.font == "expressway" then
-        -- EllesmereUI's Expressway; St.Text falls back to the game font if it's missing.
-        local eui = _G.EllesmereUI
-        fontPath = (eui and eui.EXPRESSWAY) or "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.TTF"
-    end
+    if theme.font == "own" then fontPath = FONT end
     St.RefreshAccent()
 end
+
 
 function St.AccentHex()
     return format("|cff%02x%02x%02x", floor(accent[1] * 255 + 0.5), floor(accent[2] * 255 + 0.5), floor(accent[3] * 255 + 0.5))
@@ -652,7 +619,7 @@ function St.CloseButton(parent)
     return b
 end
 
--- EllesmereUI button: dark fill, white-alpha border and text; active = accent fill, dark text.
+-- Flat button: dark fill, white-alpha border and text; active = accent fill, dark text.
 -- Blizzard's red panel button (Classic style): up / down art, gold text, white on hover.
 local function BlizzardButton(b)
     local coords = { 0, 0.625, 0, 0.6875 }
@@ -697,7 +664,7 @@ function St.ButtonFonts(b, justify)
         set = {}
         for key, c in pairs({ n = { 1, 0.82, 0 }, h = { 1, 1, 1 }, d = { 0.5, 0.5, 0.5 } }) do
             local fo = CreateFont("NibbelzInstanceFarmButtonFont" .. key .. justify)
-            fo:SetFont(fontPath, 11, "")
+            if not fo:SetFont(fontPath, 11, "") then fo:SetFont(STANDARD_TEXT_FONT, 11, "") end
             fo:SetTextColor(c[1], c[2], c[3])
             fo:SetShadowColor(0, 0, 0, 1)
             fo:SetShadowOffset(1, -1)
@@ -1023,7 +990,7 @@ function St.Pill(parent, w, h)
         p.text:ClearAllPoints()
         p.text:SetPoint("LEFT", p.icon, "RIGHT", 3, 0)
         p.text:SetJustifyH("LEFT")
-        p.text:SetFont(fontPath, 11, "")
+        if not p.text:SetFont(fontPath, 11, "") then p.text:SetFont(STANDARD_TEXT_FONT, 11, "") end
         function p:SetState(state)
             local info = ns.StateInfo(state)
             local c = info.color
@@ -1055,7 +1022,7 @@ function St.Search(parent, w, h, placeholder, onChange)
     local e = CreateFrame("EditBox", nil, parent)
     e:SetSize(w, h or 20)
     e:SetAutoFocus(false)
-    e:SetFont(St.FontPath(), 11, "")
+    if not e:SetFont(St.FontPath(), 11, "") then e:SetFont(STANDARD_TEXT_FONT, 11, "") end
     e:SetTextInsets(6, 6, 0, 0)
     e:SetTextColor(1, 1, 1, 0.9)
     local bg = St.Fill(e, { 0, 0, 0, 0.35 })
@@ -1599,7 +1566,7 @@ function St.Dropdown(parent, w, h, getText, getItems)
     return b
 end
 
--- Section title (EllesmereUI: small, uppercase-ish, dim).
+-- Section title: small, uppercase-ish, dim.
 function St.Section(parent, text)
     local fs = St.Text(parent, 10)
     fs:SetText(text)

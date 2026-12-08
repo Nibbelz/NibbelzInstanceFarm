@@ -1,9 +1,6 @@
 -- Core.lua: saved data, the helpers the windows share, slash commands and the
--- addon compartment entry. Gold per hour (Farm.lua) and the instance tracker
--- (Instances.lua) used to be part of Nibbelz Loot; on the first start their data
--- and settings are taken over from it (see Migrate).
+-- addon compartment entry. The addon stands on its own: it uses no other addon.
 local ADDON, ns = ...
-_G.NibbelzInstanceFarm = ns   -- Nibbelz Loot's minimap button asks ns.Farm / ns.Instances
 local L = ns.L
 
 local format, floor = string.format, math.floor
@@ -249,8 +246,9 @@ end)
 local function Num(ok, v)
     if ok and type(v) == "number" and v > 0 then return floor(v) end
 end
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
 local function ItemLink(itemID, link)
-    return link or select(2, GetItemInfo(itemID))
+    return link or (GetItemInfo and select(2, GetItemInfo(itemID)))
 end
 ns.AH_SOURCES = {
     {   -- TradeSkillMaster: AuctionDB market value, else min buyout
@@ -329,46 +327,6 @@ local DEFAULTS = {
     minimapHide = false,
 }
 
--- Settings that belonged to these two features in Nibbelz Loot: moved over.
-local MOVE_OPTS = { "farmOn", "farmValue", "farmShowMoney", "farmShowVendor", "farmShowAH", "farmShowDE",
-    "farmShowBest", "farmShowCount", "farmAutoStart", "farmDetails", "instOn", "instMsg", "instBar", "instAll" }
--- Shared with Nibbelz Loot: copied, it keeps its own.
-local COPY_OPTS = { "theme", "scale", "titleSurname", "ahSource" }
-local MOVE_POS = { "farm", "farmSize", "instances", "instancesSize", "instBar" }
-
--- Once: take gold per hour and the instance list over from Nibbelz Loot (it loads
--- first, see OptionalDeps in the .toc) and remove them there.
-local function Migrate(db)
-    if db.migrated then return end
-    local old = _G.NibbelzLootDB
-    if type(old) ~= "table" then return end   -- Nibbelz Loot not loaded: try again next time
-    db.migrated = true
-    local found = false
-    -- Only into what is still empty here: nothing of this addon is overwritten.
-    if type(old.farm) == "table" and db.farm == nil then
-        db.farm, old.farm, found = old.farm, nil, true
-    end
-    if type(old.instances) == "table" and db.instances == nil then
-        db.instances, old.instances, found = old.instances, nil, true
-    end
-    local oo, op = old.opts or {}, old.pos or {}
-    for _, k in ipairs(MOVE_OPTS) do
-        if oo[k] ~= nil then
-            if db.opts[k] == nil then db.opts[k] = oo[k] end
-            oo[k] = nil
-        end
-    end
-    for _, k in ipairs(COPY_OPTS) do
-        if oo[k] ~= nil and db.opts[k] == nil then db.opts[k] = oo[k] end
-    end
-    for _, k in ipairs(MOVE_POS) do
-        if op[k] ~= nil then
-            if db.pos[k] == nil then db.pos[k] = op[k] end
-            op[k] = nil
-        end
-    end
-    if found then db.migratedNote = true end
-end
 
 local function InitDB()
     local fresh = NibbelzInstanceFarmDB == nil
@@ -376,11 +334,9 @@ local function InitDB()
     local db = NibbelzInstanceFarmDB
     db.opts = db.opts or {}
     db.pos = db.pos or {}
-    Migrate(db)
-    -- First start after installing: let the player pick a style (StyleChoice.lua),
-    -- unless the style came over from Nibbelz Loot (picked there already).
+    -- First start after installing: let the player pick a style (StyleChoice.lua).
     if fresh and db.opts.theme == nil then db.opts.chooseStyle = true end
-    -- Farm sessions or instances saved (or taken over): the "what's new" window may show.
+    -- Farm sessions or instances saved: the "what's new" window may show.
     ns.hadData = db.farm ~= nil or db.instances ~= nil
     for k, v in pairs(DEFAULTS) do
         if db.opts[k] == nil then db.opts[k] = v end
@@ -487,16 +443,13 @@ events:SetScript("OnEvent", function(self, event, name)
     if event == "ADDON_LOADED" then
         if name ~= ADDON then return end
         InitDB()
+        -- A removed style: the closest one left.
+        local gone = ns.St.REMOVED[ns.db.opts.theme or ""]
+        if gone then ns.db.opts.theme = gone end
         ns.St.ApplyTheme(ns.db.opts.theme, ns.db.opts.corners, ns.db.opts.header)   -- before any window is built
         if ns.Options then ns.Options:Init() end
     elseif event == "PLAYER_LOGIN" then
         self:UnregisterEvent("PLAYER_LOGIN")
         if ns.db and ns.Minimap then ns.Minimap:Init() end
-        if ns.db and ns.db.migratedNote then
-            ns.db.migratedNote = nil
-            C_Timer.After(4, function()
-                ns.Print(L["Gold per hour and the instance list were taken over from Nibbelz Loot."])
-            end)
-        end
     end
 end)
