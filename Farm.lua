@@ -933,6 +933,7 @@ function FM:Refresh(keepOffset)
     end
     Layout(min(#rows, MAX_ROWS))
     PaintGoal(t)
+    FM.SyncDisenchant()   -- the session changed: the next item to disenchant may too
     -- Buttons.
     local running = s and s.since
     startBtn.text:SetText(running and L["Pause"] or (s and L["Resume"] or L["Start"]))
@@ -973,7 +974,8 @@ local function Init()
     logo:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     frame.title:ClearAllPoints()
     frame.title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
-    frame.title:SetPoint("RIGHT", frame.close, "LEFT", -4, 0)
+    frame.title:SetPoint("RIGHT", frame.close, "LEFT", -26, 0)
+    FM.BuildDisenchantButton(frame)   -- left of the X, see "Disenchant list" below
 
     rate = St.Text(frame, 18)
     rate:SetPoint("TOPLEFT", 12, -36)
@@ -1254,7 +1256,8 @@ function FM:Enabled() return not (ns.db and ns.db.opts.farmOn == false) end
 local events = CreateFrame("Frame")
 local FARM_EVENTS = { "PLAYER_XP_UPDATE", "CHAT_MSG_COMBAT_XP_GAIN", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",
     "BAG_UPDATE_DELAYED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",
-    "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "TRADE_SHOW", "TRADE_CLOSED" }
+    "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SKILL_LINES_CHANGED", "SPELLS_CHANGED" }
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
 
@@ -1269,6 +1272,15 @@ local DISENCHANT = 13262
 local deClicked          -- link of the bag item clicked while a spell waits for its target
 local deCasts = {}       -- castGUID -> { link, name }
 local deSent = 0         -- GetTime() of the last Disenchant cast started
+
+-- Only weapons and armour of green quality or better can be disenchanted.
+local function Disenchantable(id, it, maxQ)
+    local q = it and it.q
+    if not q and GetItemInfo then q = select(3, GetItemInfo(id)) end
+    if not q or q < 2 or q > (maxQ or 4) then return false end
+    local classID = GetItemInfoInstant and select(6, GetItemInfoInstant(id))
+    return classID == 2 or classID == 4   -- Enum.ItemClass.Weapon / Armor
+end
 
 local GetBagLink = (C_Container and C_Container.GetContainerItemLink) or _G.GetContainerItemLink
 local function OnBagClick(bag, slot)
@@ -1368,8 +1380,8 @@ local function CheckBags()
     if not (s and s.items and GetItemCount) then return end
     -- An item on the cursor is not gone yet.
     if CursorHasItem and CursorHasItem() then return end
-    -- Right after a Disenchant cast, the item missing from the bags is the
-    -- disenchanted one (when the cast's info did not tell which).
+    -- Right after a Disenchant cast, the weapon or armour missing from the bags is
+    -- the disenchanted one (when the cast's info did not tell which).
     local disenchanting = GetTime() - deSent < 8 or GetTime() - deDone < 4
     local handing, keys, gone = HandingOver(), nil, nil
     for id, it in pairs(s.items) do
@@ -1382,7 +1394,8 @@ local function CheckBags()
         have = math.max(have, keys[id] or 0)
         local keep = math.max(0, it.n - (it.out or 0))
         if it.seen and have < it.seen and have < keep then
-            if disenchanting and not deTaken then
+            -- Only an item that can be disenchanted: a potion drunk meanwhile is "gone".
+            if disenchanting and not deTaken and Disenchantable(id, it) then
                 TakeDisenchanted(s, id, it)
                 keep = math.max(0, it.n - (it.out or 0))
             end
@@ -1412,6 +1425,338 @@ local function CheckBags()
     end
 end
 
+-------------------------------------------------------------------------------
+--  Disenchant list (icon in the title bar, only for enchanters): a window with
+--  every green or blue weapon / armour of the running session in your bags.
+--  Each row: "Disenchant" casts on that bag slot, "Skip" takes it out of the list
+--  (until the next login). Epic items are never listed.
+--  Casting on an item needs secure buttons, which cannot be changed, shown or
+--  hidden in a fight: the window is built and filled out of a fight only, closes
+--  when one starts and opens again after it. A row only acts while the spell
+--  waits for its target, so a failed cast never uses or equips the item.
+-------------------------------------------------------------------------------
+local deSkip = {}           -- links (or item IDs) skipped, until the next login
+local deIcon, deWin         -- the icon in the farm window's title bar, the list window
+local deRows, deList = {}, {}   -- the rows; { bag, slot, id, it, link, locked } of the items
+local deReopen              -- the list was open when a fight started
+local NUM_BAGS = _G.NUM_BAG_SLOTS or 4
+-- Rows shown by default (the window fits them); dragged taller, up to DE_MAX.
+local DE_ROWS, DE_MAX, DE_ROW_H, DE_W = 10, 26, 24, 330
+
+-- Enchanting as a profession (skill line 333). The Disenchant spell alone is not
+-- enough: some clients report it as known for every character.
+local ENCHANTING_LINE, ENCHANTING_SPELL = 333, 7411
+local ENCHANTING_RANKS = { 7411, 7412, 7413, 13920, 28029, 51313 }   -- Apprentice .. Grand Master
+local function HasEnchanting()
+    local known = IsPlayerSpell or IsSpellKnown
+    if known then
+        for _, id in ipairs(ENCHANTING_RANKS) do
+            if known(id) then return true end
+        end
+    end
+    if GetProfessions and GetProfessionInfo then
+        -- prof1, prof2, archaeology, fishing, cooking: any of them may be nil
+        -- (ipairs would stop at the first gap).
+        local profs = { GetProfessions() }
+        for i = 1, 6 do
+            local idx = profs[i]
+            if idx and select(7, GetProfessionInfo(idx)) == ENCHANTING_LINE then return true end
+        end
+    end
+    if GetNumSkillLines and GetSkillLineInfo then
+        local name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(ENCHANTING_SPELL))
+            or (GetSpellInfo and GetSpellInfo(ENCHANTING_SPELL))
+        for i = 1, GetNumSkillLines() do
+            local skill, header = GetSkillLineInfo(i)
+            if not header and skill and (skill == name or skill == "Enchanting" or skill == "Verzauberkunst") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function KnowsDisenchant()
+    if not HasEnchanting() then return false end
+    if IsPlayerSpell then return IsPlayerSpell(DISENCHANT) end
+    return IsSpellKnown and IsSpellKnown(DISENCHANT) or false
+end
+
+local function SkipKey(e) return e.link or e.id end
+
+-- Demo (/gph demo): the list with a few dungeon items that are not in your bags,
+-- for any character. Disenchant and Skip only take them out of the list; nothing
+-- is cast. Closing the window ends the demo.
+local DEMO_ITEMS = {
+    { 5191, "Cruel Barb", 3 }, { 6220, "Meteor Shard", 3 }, { 6318, "Odo's Ley Staff", 3 },
+    { 5193, "Cape of the Brotherhood", 3 }, { 6320, "Commander's Crest", 3 },
+    { 5195, "Gold-flecked Gloves", 2 }, { 1121, "Feet of the Lynx", 2 }, { 5444, "Miner's Cape", 2 },
+}
+local deDemo                -- the demo's items still in the list, or nil
+
+local function DemoLink(d)
+    local link = GetItemInfo and select(2, GetItemInfo(d[1]))
+    if link then return link end
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[d[3]]
+    return (c and c.hex or "|cffffffff") .. "[" .. d[2] .. "]|r"
+end
+
+local function DemoRemove(d)
+    for i = #(deDemo or {}), 1, -1 do
+        if deDemo[i] == d then table.remove(deDemo, i) end
+    end
+end
+
+-- The session's disenchantable items in the bags (no more of an item than the
+-- session has: older ones of it stay out). Returns how many are skipped.
+local function ScanDisenchant()
+    wipe(deList)
+    if deDemo then
+        for _, d in ipairs(deDemo) do
+            deList[#deList + 1] = { demo = d, id = d[1], it = { name = d[2] }, link = DemoLink(d) }
+        end
+        return 0
+    end
+    local skipped, seen = 0, {}
+    local s = Session()
+    if not (s and s.items and NumSlots and SlotID) then return skipped end
+    for bag = 0, NUM_BAGS do
+        local ok, n = pcall(NumSlots, bag)
+        for slot = 1, (ok and n or 0) do
+            local id = SlotID(bag, slot)
+            local it = id and s.items[id]
+            if it and it.n > (seen[id] or 0) and not FM.Ignored(id) and Disenchantable(id, it, 3) then
+                seen[id] = (seen[id] or 0) + 1
+                local link
+                if GetBagLink then
+                    local okL, l = pcall(GetBagLink, bag, slot)
+                    if okL and type(l) == "string" then link = l end
+                end
+                local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, slot)
+                local e = { bag = bag, slot = slot, id = id, it = it, link = link or it.link,
+                            locked = info and info.isLocked }
+                if deSkip[SkipKey(e)] then
+                    skipped = skipped + 1
+                else
+                    deList[#deList + 1] = e
+                end
+            end
+        end
+    end
+    return skipped
+end
+
+-- Rows, footer and height of the list window (out of a fight only).
+local function FillDisenchant()
+    if not (deWin and deWin:IsShown()) or InCombatLockdown() then return end
+    local skipped = ScanDisenchant()
+    -- Size set by hand (or being dragged): as many rows as fit. Else 10 and the
+    -- window fits its rows.
+    local manual = deWin.sizing or (deWin.UserHeight and deWin:UserHeight())
+    local fit = DE_ROWS
+    if manual then fit = math.max(1, math.floor((deWin:GetHeight() - 34 - 22) / DE_ROW_H)) end
+    local shown = math.min(#deList, fit, DE_MAX)
+    for i = 1, DE_MAX do
+        local row = deRows[i]
+        local e = i <= shown and deList[i] or nil
+        row.e = e
+        if e then
+            row.icon:SetTexture(GetItemInfoInstant and select(5, GetItemInfoInstant(e.id)) or 134400)
+            row.name:SetText(e.link or e.it.name or "?")
+            row:SetAlpha(e.locked and 0.45 or 1)
+            row.de:SetAttribute("target-bag", e.bag)
+            row.de:SetAttribute("target-slot", e.slot)
+            row.de:SetAttribute("type1", (not e.demo) and "spell" or nil)   -- the demo casts nothing
+            row:Show()
+        else
+            row:Hide()
+        end
+    end
+    deWin.empty:SetShown(#deList == 0)
+    local foot = {}
+    if deDemo then foot[#foot + 1] = L["Demo: nothing is really disenchanted."] end
+    if #deList > shown then foot[#foot + 1] = format(L["%d more in your bags"], #deList - shown) end
+    if skipped > 0 then foot[#foot + 1] = format(L["%d skipped (until the next login)"], skipped) end
+    deWin.foot:SetText(table.concat(foot, "   "))
+    if not manual then
+        local body = shown > 0 and shown * DE_ROW_H or 40
+        deWin:SetHeight(34 + body + 22)   -- 22: footer and the size grip
+    end
+end
+
+local function DisenchantTooltip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(L["Disenchant"], 1, 1, 1)
+    if InCombatLockdown() then
+        GameTooltip:AddLine(L["Not in a fight."], 1, 0.4, 0.35)
+    elseif #deList > 0 then
+        GameTooltip:AddLine(format(L["%d to disenchant"], #deList))
+        GameTooltip:AddLine(L["Click: the session's items to disenchant"], 0.8, 0.8, 0.8)
+    else
+        GameTooltip:AddLine(L["Nothing of this session to disenchant (green and blue weapons and armour)."], 0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+end
+
+-- The icon's look (anything to do?) and, if open, the list.
+function FM.SyncDisenchant()
+    if not deIcon then return end
+    local known = KnowsDisenchant()
+    deIcon:SetShown(known)
+    if not known then
+        -- No enchanter (or Enchanting unlearned): the list goes too (not the demo).
+        if deDemo then FillDisenchant() return end
+        if deWin and deWin:IsShown() and not InCombatLockdown() then deWin:Hide() end
+        deReopen = nil
+        return
+    end
+    if deWin and deWin:IsShown() and not InCombatLockdown() then FillDisenchant() else ScanDisenchant() end
+    local any = #deList > 0
+    deIcon.tex:SetDesaturated(not any)
+    deIcon.tex:SetAlpha(any and 1 or 0.4)
+    if GameTooltip:IsOwned(deIcon) then DisenchantTooltip(deIcon) end
+end
+
+function FM.ToggleDisenchant()
+    if not (KnowsDisenchant() or deDemo) then return end
+    if InCombatLockdown() then
+        ns.Print(L["Disenchant"] .. ": " .. L["Not in a fight."])
+        return
+    end
+    if not deWin then FM.BuildDisenchantWindow() end
+    deWin:SetShown(not deWin:IsShown())   -- OnShow fills it
+end
+
+function FM.BuildDisenchantButton(win)
+    deIcon = CreateFrame("Button", nil, win.bar)
+    deIcon:SetSize(18, 18)
+    deIcon:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
+    deIcon.tex = deIcon:CreateTexture(nil, "ARTWORK")
+    deIcon.tex:SetAllPoints()
+    deIcon.tex:SetTexture("Interface\\Icons\\INV_Enchant_Disenchant")
+    deIcon.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local hl = deIcon:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.2)
+    deIcon:SetScript("OnClick", FM.ToggleDisenchant)
+    deIcon:SetScript("OnEnter", DisenchantTooltip)
+    deIcon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    FM.SyncDisenchant()
+end
+
+-- The list window: built out of a fight only (its secure buttons are locked in one).
+function FM.BuildDisenchantWindow()
+    local spell = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(DISENCHANT))
+        or (GetSpellInfo and GetSpellInfo(DISENCHANT)) or DISENCHANT
+    deWin = St.Window("NibbelzInstanceFarmDisenchantFrame", DE_W, 120, L["Disenchant"], "disenchant")
+    deWin:Place({ "CENTER", UIParent, "CENTER", 0, 120 })
+    deWin:SetScale(ns.db.opts.scale or 1)
+    deWin:SetFrameStrata("HIGH")
+    deWin:Hide()
+    -- Drag the corner: width and height (more or fewer rows). Double-click: default
+    -- size, the window fits its rows again.
+    St.Resizable(deWin, 280, 100, 700, 34 + DE_MAX * DE_ROW_H + 22, function() FillDisenchant() end)
+    deWin:HookScript("OnSizeChanged", function()
+        if deWin.sizing then FillDisenchant() end   -- rows come and go while dragging
+    end)
+
+    deWin.empty = St.Text(deWin, 10)
+    deWin.empty:SetPoint("TOPLEFT", 12, -40)
+    deWin.empty:SetPoint("RIGHT", deWin, "RIGHT", -12, 0)
+    deWin.empty:SetTextColor(1, 1, 1, 0.6)
+    deWin.empty:SetText(L["Nothing of this session to disenchant (green and blue weapons and armour)."])
+    deWin.foot = St.Text(deWin, 9)
+    deWin.foot:SetPoint("BOTTOMLEFT", 12, 8)
+    deWin.foot:SetPoint("RIGHT", deWin, "RIGHT", -24, 0)   -- clear of the size grip
+    deWin.foot:SetTextColor(1, 1, 1, 0.5)
+
+    for i = 1, DE_MAX do
+        local row = CreateFrame("Frame", nil, deWin)
+        local y = -34 - (i - 1) * DE_ROW_H
+        row:SetPoint("TOPLEFT", 8, y)
+        row:SetPoint("TOPRIGHT", -8, y)
+        row:SetHeight(DE_ROW_H - 2)
+        local bg = St.Fill(row, St.INSET)
+        bg:SetAllPoints()
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(18, 18)
+        row.icon:SetPoint("LEFT", 2, 0)
+        row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+        row.skip = St.Button(row, L["Skip"], 76, 18, function()
+            if not row.e or InCombatLockdown() then return end
+            if row.e.demo then
+                DemoRemove(row.e.demo)
+                FillDisenchant()
+                return
+            end
+            deSkip[SkipKey(row.e)] = true
+            FM.SyncDisenchant()
+        end)
+        row.skip:SetPoint("RIGHT", -2, 0)
+        -- Disenchant: a secure button, left-click casts on this row's bag slot.
+        row.de = St.Button(row, L["Disenchant"], 76, 18, nil, "SecureActionButtonTemplate")
+        row.de:SetPoint("RIGHT", row.skip, "LEFT", -4, 0)
+        row.de:RegisterForClicks("AnyUp", "AnyDown")
+        row.de:SetAttribute("type1", "spell")
+        row.de:SetAttribute("spell", spell)
+        -- Demo: no spell on the button (see FillDisenchant), the item only leaves the list.
+        row.de:HookScript("OnClick", function(_, _, down)
+            local e = row.e
+            if down or not (e and e.demo and deDemo) or InCombatLockdown() then return end
+            ns.Print(format(L["Demo: %s would be disenchanted now."], e.link or e.it.name))
+            DemoRemove(e.demo)
+            FillDisenchant()
+        end)
+
+        row.name = St.Text(row, 11)
+        row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+        row.name:SetPoint("RIGHT", row.de, "LEFT", -6, 0)
+        row.name:SetWordWrap(false)
+
+        -- Hover the row: the item's tooltip.
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            if not self.e then return end
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            if self.e.demo then
+                GameTooltip:SetHyperlink("item:" .. self.e.id)
+            else
+                GameTooltip:SetBagItem(self.e.bag, self.e.slot)
+            end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row:Hide()
+        deRows[i] = row
+    end
+    deWin:HookScript("OnShow", FillDisenchant)
+    -- Closed (not by a fight): the demo ends, the real list is back next time.
+    deWin:HookScript("OnHide", function()
+        if deDemo and not deReopen then
+            deDemo = nil
+            FM.SyncDisenchant()
+        end
+    end)
+end
+
+-- /gph demo: the list with sample items, for any character (see DEMO_ITEMS).
+function FM.DisenchantDemo()
+    if InCombatLockdown() then
+        ns.Print(L["Disenchant"] .. ": " .. L["Not in a fight."])
+        return
+    end
+    deDemo = {}
+    for _, d in ipairs(DEMO_ITEMS) do
+        deDemo[#deDemo + 1] = d
+        if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(d[1]) end
+    end
+    if not deWin then FM.BuildDisenchantWindow() end
+    if deWin:IsShown() then FillDisenchant() else deWin:Show() end
+    -- Item names and colours not cached yet: they come a moment later.
+    C_Timer.After(1, FillDisenchant)
+end
+
 function FM:SetEnabled(on)
     ns.db.opts.farmOn = on and true or false
     for _, e in ipairs(FARM_EVENTS) do
@@ -1426,6 +1771,8 @@ function FM:SetEnabled(on)
     if not on then
         FM:Pause()                       -- a running session stops counting
         if frame then frame:Hide() end
+        if deWin and not InCombatLockdown() then deWin:Hide() end
+        deReopen = nil
     end
 end
 events:SetScript("OnEvent", function(_, event, text, a2, a3, a4)
@@ -1450,6 +1797,20 @@ events:SetScript("OnEvent", function(_, event, text, a2, a3, a4)
         end
     elseif event == "BAG_UPDATE_DELAYED" then
         CheckBags()
+        FM.SyncDisenchant()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        -- A fight starts: the disenchant list closes (its secure buttons are locked
+        -- in a fight) and opens again afterwards.
+        if deWin and deWin:IsShown() then
+            deReopen = true
+            deWin:Hide()
+        end
+    elseif event == "SKILL_LINES_CHANGED" or event == "SPELLS_CHANGED" then
+        FM.SyncDisenchant()   -- Enchanting learned or unlearned
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if deReopen and deWin then deWin:Show() end
+        deReopen = nil
+        FM.SyncDisenchant()
     elseif HANDOVER[event] then
         -- Merchant, mailbox, AH, trade: open, and 3 seconds after closing.
         if event:find("_SHOW$") then

@@ -14,7 +14,7 @@ ns.St = St
 local floor, max, min, format = math.floor, math.max, math.min, string.format
 
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\media\\"
-local CORNER, RING, SHADOW = MEDIA .. "corner", MEDIA .. "ring", MEDIA .. "shadow"
+local CORNER, RING = MEDIA .. "corner", MEDIA .. "ring"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- The addon's own font: Barlow Condensed Medium (SIL Open Font License, see
 -- media\fonts\BarlowCondensed-OFL.txt). Every text falls back to the game font
@@ -240,30 +240,6 @@ function St.RoundEdge(f, r)
     local bot = o.T(WHITE); bot:SetPoint("BOTTOMLEFT", r, 0); bot:SetPoint("BOTTOMRIGHT", -r, 0); Pixel(bot, nil, 1)
     local lft = o.T(WHITE); lft:SetPoint("TOPLEFT", 0, -r); lft:SetPoint("BOTTOMLEFT", 0, r); Pixel(lft, 1, nil)
     local rgt = o.T(WHITE); rgt:SetPoint("TOPRIGHT", 0, -r); rgt:SetPoint("BOTTOMRIGHT", 0, r); Pixel(rgt, 1, nil)
-    return o
-end
-
--- Soft shadow around a frame (drawn outside it), so windows stand off bright spells.
-function St.Shadow(f, size, a)
-    local inset = 6
-    local o = Shape(f, "BACKGROUND", -8)
-    local c = {}
-    for i, fl in ipairs(FLIP) do
-        local t = o.T(SHADOW)
-        t:SetSize(size, size)
-        local sx = (fl[1]:find("LEFT") and 1 or -1) * inset
-        local sy = (fl[1]:find("TOP") and -1 or 1) * inset
-        local opposite = (fl[1]:find("TOP") and "BOTTOM" or "TOP") .. (fl[1]:find("LEFT") and "RIGHT" or "LEFT")
-        t:SetPoint(opposite, f, fl[1], sx, sy)
-        t:SetTexCoord(fl[2], fl[3], fl[4], fl[5])
-        c[i] = t
-    end
-    local e = 63 / 64
-    local top = o.T(SHADOW); top:SetPoint("TOPLEFT", c[1], "TOPRIGHT"); top:SetPoint("BOTTOMRIGHT", c[2], "BOTTOMLEFT"); top:SetTexCoord(e, 1, 0, 1)
-    local bot = o.T(SHADOW); bot:SetPoint("TOPLEFT", c[3], "TOPRIGHT"); bot:SetPoint("BOTTOMRIGHT", c[4], "BOTTOMLEFT"); bot:SetTexCoord(e, 1, 1, 0)
-    local lft = o.T(SHADOW); lft:SetPoint("TOPLEFT", c[1], "BOTTOMLEFT"); lft:SetPoint("BOTTOMRIGHT", c[3], "TOPRIGHT"); lft:SetTexCoord(0, 1, e, 1)
-    local rgt = o.T(SHADOW); rgt:SetPoint("TOPLEFT", c[2], "BOTTOMLEFT"); rgt:SetPoint("BOTTOMRIGHT", c[4], "TOPRIGHT"); rgt:SetTexCoord(1, 0, e, 1)
-    o:SetColor(0, 0, 0, a or 0.6)
     return o
 end
 
@@ -919,131 +895,6 @@ function St.Icon(parent, size)
     return f
 end
 
--- The roll-state icon (dice, coin, cross) on a texture.
-local atlasOK = {}
-function St.SetStateIcon(tex, state)
-    local info = ns.StateInfo(state)
-    if not info.atlas then
-        tex:Hide()
-        return
-    end
-    tex:Show()
-    local ok = atlasOK[info.atlas]
-    if ok == nil then
-        ok = (C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(info.atlas)) and true or false
-        atlasOK[info.atlas] = ok
-    end
-    if ok then
-        tex:SetAtlas(info.atlas)
-        tex:SetVertexColor(1, 1, 1)
-    else
-        tex:SetTexture(info.file)
-        tex:SetTexCoord(0, 1, 0, 1)
-    end
-end
-
--- Inline icon markup for text.
-function St.StateMarkup(state, size)
-    local info = ns.StateInfo(state)
-    size = size or 12
-    if info.atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(info.atlas) and CreateAtlasMarkup then
-        return CreateAtlasMarkup(info.atlas, size, size)
-    end
-    if info.file then return "|T" .. info.file .. ":" .. size .. ":" .. size .. "|t" end
-    return ""
-end
-
--- State pill: tinted background, coloured label (Need / Greed / Pass / waiting).
-function St.Pill(parent, w, h)
-    local p = CreateFrame("Frame", nil, parent)
-    p:SetSize(w or 58, h or 16)
-    if theme.new then
-        -- New design: a fully rounded pill, tinted in the state's colour.
-        local rad = (h or 16) / 2
-        p.fill = St.RoundFill(p, rad, "ARTWORK")
-        p.edge = St.RoundEdge(p, rad)
-        p.text = St.Text(p, 10, "CENTER")
-        p.text:SetPoint("CENTER", 0, 0)
-        function p:SetState(state)
-            local info = ns.StateInfo(state)
-            local c = info.color
-            self.fill:SetColor(c[1], c[2], c[3], info.key == "wait" and 0.08 or 0.18)
-            self.edge:SetColor(c[1], c[2], c[3], info.key == "wait" and 0.15 or 0.4)
-            self.text:SetText(info.label)
-            self.text:SetTextColor(c[1], c[2], c[3], 1)
-        end
-        return p
-    end
-    p.bg = St.Fill(p, { 1, 1, 1, 0.1 }, "ARTWORK")
-    p.bg:SetAllPoints()
-    St.Border(p, 0.3)
-    p.text = St.Text(p, 10, "CENTER")
-    p.text:SetPoint("CENTER", 0, 0)
-    if theme.check == "blizzard" then
-        -- Classic: like the game's loot roll frame: the roll icon (dice, coin, cross)
-        -- and the word in its colour, no coloured box.
-        p.bg:Hide()
-        p:SetBorderColor(0, 0, 0, 0)
-        p.icon = p:CreateTexture(nil, "OVERLAY")
-        p.icon:SetSize(14, 14)
-        p.icon:SetPoint("LEFT", 2, 0)
-        p.text:ClearAllPoints()
-        p.text:SetPoint("LEFT", p.icon, "RIGHT", 3, 0)
-        p.text:SetJustifyH("LEFT")
-        if not p.text:SetFont(fontPath, 11, "") then p.text:SetFont(STANDARD_TEXT_FONT, 11, "") end
-        function p:SetState(state)
-            local info = ns.StateInfo(state)
-            local c = info.color
-            St.SetStateIcon(self.icon, state)   -- hides itself while waiting
-            self.text:ClearAllPoints()
-            if self.icon:IsShown() then
-                self.text:SetPoint("LEFT", self.icon, "RIGHT", 3, 0)
-            else
-                self.text:SetPoint("LEFT", 19, 0)
-            end
-            self.text:SetText(info.label)
-            self.text:SetTextColor(c[1], c[2], c[3], info.key == "wait" and 0.6 or 1)
-        end
-        return p
-    end
-    function p:SetState(state)
-        local info = ns.StateInfo(state)
-        local c = info.color
-        self.bg:SetColorTexture(c[1], c[2], c[3], info.key == "wait" and 0.08 or 0.16)
-        self:SetBorderColor(c[1], c[2], c[3], info.key == "wait" and 0.15 or 0.35)
-        self.text:SetText(info.label)
-        self.text:SetTextColor(c[1], c[2], c[3], 1)
-    end
-    return p
-end
-
--- Search box.
-function St.Search(parent, w, h, placeholder, onChange)
-    local e = CreateFrame("EditBox", nil, parent)
-    e:SetSize(w, h or 20)
-    e:SetAutoFocus(false)
-    if not e:SetFont(St.FontPath(), 11, "") then e:SetFont(STANDARD_TEXT_FONT, 11, "") end
-    e:SetTextInsets(6, 6, 0, 0)
-    e:SetTextColor(1, 1, 1, 0.9)
-    local bg = St.Fill(e, { 0, 0, 0, 0.35 })
-    bg:SetAllPoints()
-    St.Border(e, 0.15)
-    local hint = St.Text(e, 11)
-    hint:SetPoint("LEFT", 7, 0)
-    hint:SetText(placeholder)
-    hint:SetTextColor(1, 1, 1, 0.3)
-    e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    e:SetScript("OnEditFocusGained", function(self) self:SetBorderColor(St.Accent()); end)
-    e:SetScript("OnEditFocusLost", function(self) self:SetBorderColor(St.Line(0.15)) end)
-    e:SetScript("OnTextChanged", function(self)
-        local text = self:GetText() or ""
-        hint:SetShown(text == "")
-        if onChange then onChange(text) end
-    end)
-    return e
-end
-
 -------------------------------------------------------------------------------
 --  Virtual list: a few row frames, data scrolled through them.
 --  Each data item may carry its own height (item.h).
@@ -1200,37 +1051,6 @@ function St.RowBackground(row)
             self.bar:SetColorTexture(0, 0, 0, 0)
         end
     end
-end
-
--- Small icon button (gear etc.): dim white, accent on hover.
-function St.IconButton(parent, texture, size, tooltip, onClick)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(size, size)
-    b.tex = b:CreateTexture(nil, "ARTWORK")
-    b.tex:SetAllPoints()
-    b.tex:SetTexture(texture)
-    b.tex:SetDesaturated(true)
-    -- On a filled title bar the icon is dark (black on hover).
-    local onBar = St.filled and parent.isBar
-    local nr, ng, nb, na = 1, 1, 1, 0.6
-    if onBar then nr, ng, nb, na = 0, 0, 0, 0.6 end
-    b.tex:SetVertexColor(nr, ng, nb, na)
-    b:SetScript("OnEnter", function(self)
-        local r, g, bl = St.Accent()
-        if onBar then r, g, bl = 0, 0, 0 end
-        self.tex:SetVertexColor(r, g, bl, 1)
-        if tooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine(tooltip, 1, 1, 1)
-            GameTooltip:Show()
-        end
-    end)
-    b:SetScript("OnLeave", function(self)
-        self.tex:SetVertexColor(nr, ng, nb, na)
-        GameTooltip:Hide()
-    end)
-    if onClick then b:SetScript("OnClick", onClick) end
-    return b
 end
 
 -- Checkbox: dark box with white-alpha border, accent square when on; the label clicks too.

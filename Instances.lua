@@ -214,14 +214,9 @@ local function Close(e)
     Changed()
 end
 
-local function Announce(e, again)
-    cache.changes = -1   -- the new entry is not in the counts yet
-    if ns.db.opts.instMsg ~= false then
-        local what = again and L["Back in %s"] or L["Entered %s"]
-        ns.Print(format(what, "|cffffffff" .. e.name .. "|r") .. "  ·  " .. IT:LockoutText())
-    end
-    -- This one filled the limit: say so on screen, with the time the next is free.
-    if not again and Counts(e) then
+-- A new dungeon that filled the limit: say so on screen, with the time the next is free.
+local function LimitWarning(e)
+    if Counts(e) then
         local hour, _, wait = IT:Lockout()
         if hour >= HOUR_LIMIT and ns.db.opts.instAlerts ~= false and RaidNotice_AddMessage and RaidWarningFrame then
             local text = format(L["Instance limit reached: %d/%d"], hour, HOUR_LIMIT)
@@ -229,6 +224,15 @@ local function Announce(e, again)
             pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.8, b = 0 })
         end
     end
+end
+
+local function Announce(e, again)
+    cache.changes = -1   -- the new entry is not in the counts yet
+    if ns.db.opts.instMsg ~= false then
+        local what = again and L["Back in %s"] or L["Entered %s"]
+        ns.Print(format(what, "|cffffffff" .. e.name .. "|r") .. "  ·  " .. IT:LockoutText())
+    end
+    if not again then LimitWarning(e) end
 end
 
 -- A new entry at the top of the list (money, level and XP now).
@@ -395,9 +399,15 @@ local function CheckGUID(guid)
         local n = NewEntry(e.name, e.id, e.diff, e.diffName, e.kind)
         n.uid = uid
         current = n
+        cache.changes = -1   -- the new entry counts now (also in the line below)
         if ns.db.opts.instMsg ~= false then
             ns.Print(format(L["%s was reset: a new instance"], "|cffffffff" .. n.name .. "|r") .. "  ·  " .. IT:LockoutText())
         end
+        -- Like entering a new instance: the limit warning, and with instance farming
+        -- the old session is saved and a new one offered.
+        LimitWarning(n)
+        ns.Farm:InstanceReset(n.name)
+        ns.Farm:AskInstance(n.name)
         Changed()
         return
     end

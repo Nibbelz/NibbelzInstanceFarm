@@ -229,6 +229,16 @@ local DE = {
     ["From disenchanting: replaces the item, counts with its AH value."] = "Aus dem Entzaubern: ersetzt das Item, zählt mit seinem AH-Wert.",
     ["%s is no longer in your bags: taken out of the session."] = "%s ist nicht mehr in deinen Taschen: aus der Session genommen.",
     ["%d gone from your bags (used, destroyed): taken out."] = "%d aus den Taschen verschwunden (benutzt, zerstört): herausgenommen.",
+    -- 1.4.7
+    ["Not in a fight."] = "Nicht im Kampf.",
+    ["Nothing of this session to disenchant (green and blue weapons and armour)."] = "Nichts aus dieser Session zum Entzaubern (grüne und blaue Waffen und Rüstung).",
+    ["Skip"] = "Überspringen",
+    ["%d to disenchant"] = "%d zum Entzaubern",
+    ["Click: the session's items to disenchant"] = "Klick: Items der Session zum Entzaubern",
+    ["%d more in your bags"] = "%d weitere in den Taschen",
+    ["%d skipped (until the next login)"] = "%d übersprungen (bis zum nächsten Login)",
+    ["Demo: nothing is really disenchanted."] = "Demo: Es wird nichts wirklich entzaubert.",
+    ["Demo: %s would be disenchanted now."] = "Demo: %s würde jetzt entzaubert.",
 }
 
 local strings = (GetLocale() == "deDE") and DE or {}

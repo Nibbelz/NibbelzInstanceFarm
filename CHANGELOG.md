@@ -1,5 +1,12 @@
 # Nibbelz Instance Farm
 
+## 1.4.7
+
+- **Disenchant list** (for enchanters): a small disenchant icon in the title bar of the gold per hour window opens a list of every green or blue weapon and armour of the running session in your bags (epic items are never listed). Each row has **Disenchant** and **Skip**; a disenchanted or skipped item leaves the list (skipped ones until the next login). Hover a row for the item's tooltip. Not in a fight (the game does not allow it): the list closes when a fight starts and opens again after it. A click only acts while the spell waits for its target, so a failed cast never uses or equips the item. Only for characters with the Enchanting profession. `/gph demo` shows the list with sample items on any character (nothing is disenchanted).
+- **Disenchanting: only an item that can be disenchanted is taken out.** In the seconds after a Disenchant cast, the item missing from your bags counts as disenchanted only when it is a green or better weapon or armour. A potion drunk in those seconds no longer counts as the disenchanted item.
+- **Instance reset found by the first enemy**: when coming back into an instance shows that it was reset, the new entry now gives the same warnings as entering a new instance: the on-screen "Instance limit reached" warning, and with gold per hour for instances the old session is saved and a new one is offered. The chat line shows the new count right away.
+- Removed leftovers of Nibbelz Loot that were never used (roll state icons, search box, icon button, window shadow and its texture).
+
 ## 1.4.6 (fix)
 
 - **Item names in the chat lines show correctly**: this client gives item links with the colour as `|cnIQ3:`, which the addon's chat lines ("... is no longer in your bags", "Disenchanted ...") showed as plain text before the name. It is turned into the item's quality colour now.

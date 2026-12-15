@@ -6,6 +6,7 @@ Gold per hour and an instance tracker for WoW Forever. Stands on its own: no oth
 
 ## Features
 - **Gold per hour**: a small window for farming sessions. Counts your loot and coins, minus repairs and purchases, and shows vendor, AH and disenchant value, the most valuable item, XP and kills, gold per hour and a history of sessions. A gold goal shows the progress and the time left; the "Zones" tab shows where farming pays best. Optionally (off by default) it asks to start when you enter an instance and saves the session when the instance is reset.
+- **Disenchant list** (enchanters): all green and blue weapons and armour of the session in your bags, each with Disenchant and Skip; the materials replace a disenchanted item in the value.
 - **Instance tracker**: every dungeon and raid you enter, with time, gold and XP. Counts the limit of 5 dungeons per hour (account-wide, raids do not count) and shows when the next one is free. Coming back into the same instance counts once; resets are detected.
 - **Limit bar**: a small bar with just "2/5 Instances" and a countdown when full.
 - **Instance window**: the five places of the hour with their countdowns, a reset button that tells the group, gold looted per run. On-screen warning when the limit is full and when an instance is free again; optionally a day limit (30 in 24 hours, off: WoW Forever has none).
@@ -22,6 +23,7 @@ Gold per hour and an instance tracker for WoW Forever. Stands on its own: no oth
 | `/inst reset` | Reset the instances (outside, as group leader) |
 | `/gph goal 100` | Gold goal for the session (`0` = off) |
 | `/gph share` | Post the session to the group (`/gph share guild`: guild) |
+| `/gph demo` | The disenchant list with sample items (nothing is disenchanted) |
 | `/nif minimap` | Minimap button on / off |
 | `/nif news` | What's new |
 | `/nif style` | Choose the window style |

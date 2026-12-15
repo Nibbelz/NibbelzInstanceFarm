@@ -430,6 +430,8 @@ SlashCmdList.NIBBELZINSTANCEFARMGPH = function(msg)
         ns.Farm:SetGoal(arg)        -- /gph goal 100: gold goal (0 = off)
     elseif cmd == "share" then
         ns.Farm:Share(arg)          -- /gph share [guild]: post the session
+    elseif cmd == "demo" then
+        ns.Farm.DisenchantDemo()    -- /gph demo: the disenchant list with sample items
     else
         ns.Farm:Toggle()
     end

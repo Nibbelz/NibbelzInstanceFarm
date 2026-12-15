@@ -16,6 +16,17 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.4.7",
+        en = {
+            "Disenchant list (enchanters): the icon in the title bar of the gold per hour window opens a list of the session's green and blue weapons and armour in your bags, each with Disenchant and Skip. /gph demo shows it with sample items.",
+            "Disenchanting: only a weapon or armour missing from your bags counts as the disenchanted item, no longer a potion drunk at the same time.",
+            "An instance reset found by the first enemy now gives the limit warning and, with gold per hour for instances, saves the session and offers a new one.",
+        },
+        de = {
+            "Entzaubern-Liste (Verzauberer): Das Symbol in der Titelleiste des Gold-pro-Stunde-Fensters öffnet eine Liste der grünen und blauen Waffen und Rüstungen der Session in deinen Taschen, jeweils mit Entzaubern und Überspringen. /gph demo zeigt sie mit Beispiel-Items.",
+            "Entzaubern: Nur eine Waffe oder Rüstung, die aus den Taschen fehlt, zählt als entzaubertes Item, nicht mehr ein gleichzeitig getrunkener Trank.",
+            "Ein Instanz-Reset, den erst der erste Gegner zeigt, gibt jetzt die Limit-Warnung und speichert bei Gold pro Stunde für Instanzen die Session und bietet eine neue an.",
+        } },
     { "1.4.6",
         en = {
             "Item names in the chat lines no longer start with \"||cnIQ3:\"; they show in their quality colour.",
