@@ -119,10 +119,6 @@ function MM:Init()
     button:SetShown(not ns.db.opts.minimapHide)
 end
 
-function MM:Shown()
-    return not ns.db.opts.minimapHide
-end
-
 function MM:SetShown(show)
     ns.db.opts.minimapHide = not show
     if button then button:SetShown(show) end

@@ -1,5 +1,14 @@
 # Nibbelz Instance Farm
 
+## 1.4.9
+
+- **A message after every reset**: a click on a reset button (or `/inst reset`) now always gives one line in your chat a moment later: which instances were reset, "All instances have been reset." when there was none to reset, and which could not be reset because players are still inside. In a group, as its leader, the same line goes to the group chat (option "Tell the group about a reset"). The line never says how many instances you have this hour.
+- An instance the game could not reset (players still inside) is no longer marked as reset in the list.
+- **Reset button on the limit bar and in the gold per hour window**: a small reset icon on the right of the limit bar and in the title bar of the gold per hour window (left of the X) resets all instances, like the button in the instance list. The tooltip shows the limit; the icon is dimmed inside an instance or in a group you do not lead (a click then says why not).
+- **"What counts" is a visible dropdown**: the line above the stats of the gold per hour window ("per hour counts coins + vendor value") is now a box with an edge and a down arrow, so it is clear you can click it to choose vendor, AH, disenchant or a mix. On hover the edge lights up in the accent colour. Its list now drops down from the box.
+- **Menus stay on the screen**: dropdowns and right-click menus (what counts, post to chat, the options' dropdowns, the instance list) no longer open partly outside the screen. Near the right edge they move left, near the bottom a dropdown opens above its box and a right-click menu above the cursor. They are also as wide as their longest entry.
+- Removed code and translations that were never used.
+
 ## 1.4.8 (fix)
 
 - **Deleted items come off the gold and gold per hour**: an item deleted soon after looting it (before the bags were checked again) stayed in the session and kept counting. Each looted item now notes how many of it you carry right away, so deleting, using or destroying it takes it out of the session, and its value off the gold and the gold per hour.

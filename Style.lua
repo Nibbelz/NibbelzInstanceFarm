@@ -140,10 +140,6 @@ function St.BrandTitle(sub)
     return "|cff0cd29fNibbelz|r " .. BRAND .. "  |cff9a9a9a" .. sub .. "|r"
 end
 
-function St.FontPath()
-    return fontPath
-end
-
 -- The style's line colour at a given strength (white-alpha, gold, black...).
 function St.Line(a)
     local c = theme.line
@@ -1347,18 +1343,38 @@ function St.ContextMenu(items, anchor)
         b:Show()
     end
     for i = #items + 1, #menu.buttons do menu.buttons[i]:Hide() end
-    menu:ClearAllPoints()
+    -- Wide enough for the longest entry.
+    local textW = 0
+    for i = 1, #items do textW = max(textW, menu.buttons[i].text:GetStringWidth() or 0) end
+    local w, h = max(180, math.ceil(textW) + 24), #items * 20 + 4
+
+    -- Where it opens, in UIParent units (left, top). It always stays on the screen:
+    -- a dropdown opens above its button when there is no room below, a right-click
+    -- menu to the left of / above the cursor near the right / bottom edge.
+    local ue = UIParent:GetEffectiveScale()
+    local s, left, top
     if anchor then
-        menu:SetScale(anchor:GetEffectiveScale() / UIParent:GetEffectiveScale())
-        menu:SetSize(max(180, anchor:GetWidth()), #items * 20 + 4)
-        menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+        s = anchor:GetEffectiveScale() / ue
+        w = max(w, anchor:GetWidth())
+        local k = anchor:GetEffectiveScale() / ue
+        left = (anchor:GetLeft() or 0) * k
+        top = (anchor:GetBottom() or 0) * k - 2 * s
+        if top - h * s < 0 then top = (anchor:GetTop() or 0) * k + 2 * s + h * s end
     else
-        menu:SetScale(1)
-        menu:SetSize(180, #items * 20 + 4)
+        s = 1
         local x, y = GetCursorPosition()
-        local scale = UIParent:GetEffectiveScale()
-        menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+        left, top = x / ue, y / ue
+        if left + w > UIParent:GetWidth() then left = left - w end
+        if top - h < 0 then top = top + h end
     end
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    left = max(0, min(left, sw - w * s))
+    top = max(h * s, min(top, sh))
+    menu:SetScale(s)
+    menu:SetSize(w, h)
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / s, top / s)
+    menu:SetClampedToScreen(true)
     menuBlocker:Show()
     menu:Show()
 end

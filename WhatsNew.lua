@@ -16,6 +16,19 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.4.9",
+        en = {
+            "Reset button: a small reset icon on the limit bar and in the title bar of the gold per hour window resets all instances.",
+            "What counts (vendor, AH, disenchant) is now a visible dropdown above the stats of the gold per hour window.",
+            "Dropdowns and right-click menus always stay on the screen, also with the window at the edge.",
+            "After a reset a line in your chat (and in the group as its leader) says what was reset.",
+        },
+        de = {
+            "Reset-Knopf: Ein kleines Reset-Symbol an der Limit-Leiste und in der Titelleiste des Gold-pro-Stunde-Fensters setzt alle Instanzen zurück.",
+            "Was zählt (Händler, AH, Entzaubern) ist jetzt ein sichtbares Dropdown über den Werten im Gold-pro-Stunde-Fenster.",
+            "Dropdowns und Rechtsklick-Menüs bleiben immer im Bild, auch wenn das Fenster am Rand steht.",
+            "Nach einem Reset sagt eine Zeile im Chat (und als Gruppenleiter in der Gruppe), was zurückgesetzt wurde.",
+        } },
     { "1.4.8",
         en = {
             "Items you delete during a session come off the gold and the gold per hour, also right after looting them.",

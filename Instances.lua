@@ -97,12 +97,6 @@ function IT:Lockout()
     return cache.hour, cache.day, wait
 end
 
--- The times this hour's dungeons count from, oldest first (do not change the table).
-function IT:Slots()
-    self:Lockout()
-    return cache.slots
-end
-
 -- The dungeons that take a place this hour, the one that frees up first first:
 -- { e = entry, free = time it frees up, inside = still inside (counts from leaving) }.
 function IT:Active()
@@ -464,37 +458,66 @@ local function MarkReset(name)
     return any
 end
 
+-- One message after a reset, once the game's lines are in (1.5 s):
+--   your chat: only after a click on a reset button / /inst reset (IT:Reset);
+--   the group: as its leader, when switched on (opts.instResetMsg).
+-- Which instances were reset or could not be (players still inside); never the
+-- instance count of the hour.
+local resetOK, resetFail, resetClicked = {}, {}, false
+local function ResetText()
+    local parts = {}
+    if #resetOK > 0 then
+        parts[#parts + 1] = format(L["Instances reset: %s"], table.concat(resetOK, ", "))
+    elseif #resetFail == 0 then
+        parts[#parts + 1] = L["All instances have been reset."]
+    end
+    if #resetFail > 0 then
+        parts[#parts + 1] = format(L["Not reset, players still inside: %s"], table.concat(resetFail, ", "))
+    end
+    return table.concat(parts, "  ·  ")
+end
+local function ReportReset()
+    local text = ResetText()
+    if resetClicked then ns.Print(text) end
+    if IsInGroup() and UnitIsGroupLeader("player") and ns.db.opts.instResetMsg ~= false
+        and (resetClicked or #resetOK > 0) then
+        -- The chat takes no colour codes or "·": plain text for the group.
+        pcall(SendChatMessage, (text:gsub("  ·  ", ". ")), IsInRaid() and "RAID" or "PARTY")
+    end
+    wipe(resetOK); wipe(resetFail)
+    resetClicked = false
+end
+
 -- Reset by this character as the group leader: tell the group's addons (they may
--- not see the game's line), and the chat when switched on (opts.instResetMsg).
+-- not see the game's line).
 local function TellGroup(name)
     if not (IsInGroup() and UnitIsGroupLeader("player")) then return end
     local chat = IsInRaid() and "RAID" or "PARTY"
     if C_ChatInfo and C_ChatInfo.SendAddonMessage then pcall(C_ChatInfo.SendAddonMessage, PREFIX, "R:" .. name, chat) end
-    IT.resetNames = IT.resetNames or {}
-    tinsert(IT.resetNames, name)
-    ns.Debounce("instReset", 1, function()
-        local names = table.concat(IT.resetNames or {}, ", ")
-        IT.resetNames = nil
-        if ns.db.opts.instResetMsg ~= false and IsInGroup() then
-            pcall(SendChatMessage, format(L["Instances reset: %s"], names), IsInRaid() and "RAID" or "PARTY")
-        end
-    end)
 end
 
 local function OnSystem(text)
     text = Plain(text, "string")
     if not text then return end
     if not resetPatterns then
-        resetPatterns = { Pattern(INSTANCE_RESET_SUCCESS or "%s has been reset."), Pattern(INSTANCE_RESET_FAILED) }
+        resetPatterns = { ok = Pattern(INSTANCE_RESET_SUCCESS or "%s has been reset."),
+                          fail = INSTANCE_RESET_FAILED and Pattern(INSTANCE_RESET_FAILED) }
     end
-    for _, p in ipairs(resetPatterns) do
-        local name = text:match(p)
-        if name then
-            MarkReset(name)
-            TellGroup(name)
-            ns.Farm:InstanceReset(name)   -- opts.farmInstance: save and end the session
-            return
-        end
+    local name = text:match(resetPatterns.ok)
+    if name then
+        MarkReset(name)
+        TellGroup(name)
+        ns.Farm:InstanceReset(name)   -- opts.farmInstance: save and end the session
+        tinsert(resetOK, name)
+        ns.Debounce("instReset", 1.5, ReportReset)
+        return
+    end
+    name = resetPatterns.fail and text:match(resetPatterns.fail)
+    if name then
+        -- Players still inside: this one was not reset.
+        tinsert(resetFail, name)
+        ns.Debounce("instReset", 1.5, ReportReset)
+        return
     end
     -- The game refused to let you in: show what the tracker counts.
     if TRANSFER_ABORT_TOO_MANY_INSTANCES and text:find(TRANSFER_ABORT_TOO_MANY_INSTANCES, 1, true) then
@@ -520,9 +543,9 @@ local function OnAddonMessage(prefix, text, sender)
     if name then ResetByLeader(name, who) end
 end
 
--- Reset the instances (the button in the list, /inst reset). Only outside, and in a
--- group only as its leader: the game does the reset, its "X has been reset." line
--- is then posted to the group (opts.instResetMsg).
+-- Reset the instances (the reset buttons, /inst reset). Only outside, and in a
+-- group only as its leader: the game does the reset; a moment later one line says
+-- what was reset, in your chat and (as leader) in the group (see ReportReset).
 function IT:Reset()
     if IsInInstance() then
         ns.Print(L["Leave the instance first."])
@@ -532,7 +555,45 @@ function IT:Reset()
         ns.Print(L["Only the group leader can reset the instances."])
         return
     end
+    resetClicked = true
     ResetInstances()
+    ns.Debounce("instReset", 1.5, ReportReset)
+end
+
+-- Tooltip of the small reset buttons (limit bar, gold per hour window).
+function IT:ResetTooltip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine(L["Reset all instances"], 1, 1, 1)
+    GameTooltip:AddLine(IT:LockoutText(), 1, 1, 1)
+    GameTooltip:AddLine(L["Outside only; in a group only as its leader. The group is told in the chat."], 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+end
+
+-- A small reset button (refresh icon). Dimmed inside an instance or in a group
+-- you do not lead (a click then only says why not).
+function IT:ResetButton(parent, size)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size, size)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetAllPoints()
+    b.tex:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+    hl:SetBlendMode("ADD")
+    b:SetScript("OnClick", function() IT:Reset() end)
+    b:SetScript("OnEnter", function(self) IT:ResetTooltip(self) end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local acc = 1
+    b:SetScript("OnUpdate", function(self, elapsed)
+        acc = acc + elapsed
+        if acc < 1 then return end
+        acc = 0
+        local can = not IsInInstance() and not (IsInGroup() and not UnitIsGroupLeader("player"))
+        self.tex:SetDesaturated(not can)
+        self:SetAlpha(can and 1 or 0.45)
+    end)
+    return b
 end
 
 -------------------------------------------------------------------------------
@@ -936,6 +997,15 @@ local function BuildBar()
         GameTooltip:Show()
     end)
     bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Reset: a small block on the right of the bar.
+    local rb = CreateFrame("Frame", nil, bar)
+    rb:SetSize(26, 36)
+    rb:SetPoint("LEFT", bar, "RIGHT", 2, 0)
+    local rbg = St.Fill(rb, { 0, 0, 0, 0.55 })
+    rbg:SetAllPoints()
+    St.Border(rb, 0.12)
+    bar.reset = IT:ResetButton(rb, 18)
+    bar.reset:SetPoint("CENTER")
     -- Once a second while shown: the count and the countdown.
     local acc = 0
     bar:SetScript("OnUpdate", function(_, elapsed)

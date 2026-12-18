@@ -875,9 +875,10 @@ end
 local LIST_H = 240   -- height of the folded-out list
 local ROW_H = 16     -- one stats line
 local MAX_ROWS = 11
+local PICK_H = 24    -- the "what counts" dropdown at the top of the stats
 
 local function Layout(nRows)
-    local statsH = 18 + nRows * ROW_H + 4
+    local statsH = PICK_H + nRows * ROW_H + 4
     stats:SetHeight(statsH)
     for i, line in ipairs(stats.lines) do
         line.left:SetShown(i <= nRows)
@@ -983,8 +984,11 @@ local function Init()
     logo:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     frame.title:ClearAllPoints()
     frame.title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
-    frame.title:SetPoint("RIGHT", frame.close, "LEFT", -26, 0)
-    FM.BuildDisenchantButton(frame)   -- left of the X, see "Disenchant list" below
+    frame.title:SetPoint("RIGHT", frame.close, "LEFT", -48, 0)
+    -- Left of the X: reset the instances, then disenchant (see "Disenchant list" below).
+    frame.instReset = ns.Instances:ResetButton(frame.bar, 16)
+    frame.instReset:SetPoint("RIGHT", frame.close, "LEFT", -4, 0)
+    FM.BuildDisenchantButton(frame)
 
     rate = St.Text(frame, 18)
     rate:SetPoint("TOPLEFT", 12, -36)
@@ -1034,49 +1038,69 @@ local function Init()
     stats.goal:SetPoint("TOPLEFT", 1, -1)
     stats.goal:SetHeight(2)
     stats.goal:Hide()
-    stats.basis = St.Text(stats, 9)
-    stats.basis:SetPoint("TOPLEFT", 6, -4)
-    stats.basis:SetPoint("RIGHT", stats, "RIGHT", -6, 0)
-    stats.basis:SetTextColor(1, 1, 1, 0.45)
-    -- Click the line: choose what counts (all combinations of vendor, AH, disenchant).
+    -- What counts: a dropdown box (dark field, edge, arrow) with the current choice.
+    -- Click: choose (all combinations of vendor, AH, disenchant).
     local pick = CreateFrame("Button", nil, stats)
-    pick:SetPoint("TOPLEFT", 2, -2)
-    pick:SetPoint("TOPRIGHT", -2, -2)
-    pick:SetHeight(14)
+    pick:SetPoint("TOPLEFT", 5, -4)
+    pick:SetPoint("TOPRIGHT", -5, -4)
+    pick:SetHeight(PICK_H - 6)
+    local pbg = St.Fill(pick, { 0, 0, 0, 0.35 })
+    pbg:SetAllPoints()
+    St.Border(pick, 0.18)
+    pick.arrow = pick:CreateTexture(nil, "ARTWORK")
+    pick.arrow:SetSize(14, 14)
+    pick.arrow:SetPoint("RIGHT", -3, -2)
+    pick.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+    stats.basis = St.Text(pick, 9)
+    stats.basis:SetPoint("LEFT", 6, 0)
+    stats.basis:SetPoint("RIGHT", pick.arrow, "LEFT", -4, 0)
+    stats.basis:SetWordWrap(false)
+    stats.basis:SetTextColor(1, 1, 1, 0.8)
+    local function PaintPick(hover)
+        stats.basis:SetTextColor(1, 1, 1, hover and 1 or 0.8)
+        if hover then
+            local r, g, b = St.Accent()
+            pick:SetBorderColor(r, g, b, 0.9)
+        else
+            pick:SetBorderColor(St.Line(0.18))
+        end
+        pick.arrow:SetVertexColor(1, 1, 1, hover and 1 or 0.75)
+    end
+    PaintPick(false)
     pick:SetScript("OnClick", function()
         local cur, menu = FM.Base().key, {}
         for _, b in ipairs(FM.BASES) do
             local key = b.key
-            menu[#menu + 1] = { (key == cur and "> " or "   ") .. L[b.label], function() FM:SetBase(key) end }
+            menu[#menu + 1] = { (key == cur and "> " or "   ") .. L[b.label], function() FM:SetBase(key) end, nil, key == cur }
         end
         menu[#menu + 1] = { CANCEL or "Cancel", function() end }
-        St.ContextMenu(menu)
+        St.ContextMenu(menu, pick)   -- drops down from the box (stays on the screen)
     end)
     pick:SetScript("OnEnter", function(self)
-        stats.basis:SetTextColor(1, 1, 1, 0.85)
+        PaintPick(true)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(L["Click: choose what counts"], 1, 1, 1)
         GameTooltip:AddLine(L["Vendor, AH, disenchant or a mix: with more than one, each item counts with the highest of them."], 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
     pick:SetScript("OnLeave", function()
-        stats.basis:SetTextColor(1, 1, 1, 0.45)
+        PaintPick(false)
         GameTooltip:Hide()
     end)
     stats.lines = {}
     for i = 1, MAX_ROWS do
         local right = St.Text(stats, 10, "RIGHT")
-        right:SetPoint("TOPRIGHT", -6, -4 - (i - 1) * ROW_H - 16)
+        right:SetPoint("TOPRIGHT", -6, -PICK_H - (i - 1) * ROW_H)
         local left = St.Text(stats, 10)
-        left:SetPoint("TOPLEFT", 6, -4 - (i - 1) * ROW_H - 16)
+        left:SetPoint("TOPLEFT", 6, -PICK_H - (i - 1) * ROW_H)
         left:SetPoint("RIGHT", right, "LEFT", -6, 0)
         left:SetTextColor(1, 1, 1, 0.75)
         -- A thin line above the total.
         local sep = stats:CreateTexture(nil, "ARTWORK")
         sep:SetColorTexture(1, 1, 1, 0.15)
         sep:SetHeight(1)
-        sep:SetPoint("TOPLEFT", 6, -4 - (i - 1) * ROW_H - 16 + 2)
-        sep:SetPoint("TOPRIGHT", -6, -4 - (i - 1) * ROW_H - 16 + 2)
+        sep:SetPoint("TOPLEFT", 6, -PICK_H - (i - 1) * ROW_H + 2)
+        sep:SetPoint("TOPRIGHT", -6, -PICK_H - (i - 1) * ROW_H + 2)
         sep:Hide()
         stats.lines[i] = { left = left, right = right, sep = sep }
     end
@@ -1658,7 +1682,7 @@ end
 function FM.BuildDisenchantButton(win)
     deIcon = CreateFrame("Button", nil, win.bar)
     deIcon:SetSize(18, 18)
-    deIcon:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
+    deIcon:SetPoint("RIGHT", win.instReset or win.close, "LEFT", -4, 0)
     deIcon.tex = deIcon:CreateTexture(nil, "ARTWORK")
     deIcon.tex:SetAllPoints()
     deIcon.tex:SetTexture("Interface\\Icons\\INV_Enchant_Disenchant")
