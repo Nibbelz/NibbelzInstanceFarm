@@ -16,6 +16,13 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.4.8",
+        en = {
+            "Items you delete during a session come off the gold and the gold per hour, also right after looting them.",
+        },
+        de = {
+            "Items, die du während einer Session löschst, werden vom Gold und vom Gold pro Stunde abgezogen, auch direkt nach dem Looten.",
+        } },
     { "1.4.7",
         en = {
             "Disenchant list (enchanters): the icon in the title bar of the gold per hour window opens a list of the session's green and blue weapons and armour in your bags, each with Disenchant and Skip. /gph demo shows it with sample items.",

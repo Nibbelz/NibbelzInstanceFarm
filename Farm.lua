@@ -381,6 +381,8 @@ end
 local deUntil, deOkAt = 0, -100
 local dePending = {}
 
+local BagCount   -- id -> how many you carry (bags, bank, worn, key ring); set in the bag check below
+
 -- mat: dust / essences / shards of a disenchanted item of the session; they come
 -- in also while the session is paused, since they replace that item.
 local function AddItem(link, count, mat)
@@ -395,6 +397,13 @@ local function AddItem(link, count, mat)
         end
         it.n = it.n + count
         if mat then it.matN = (it.matN or 0) + count end
+        -- The bag check counts from here: an item deleted (or used) before the
+        -- next bag update still goes out of the session. Without this a new item
+        -- had no count yet and its first bag check only noted the empty bags.
+        if BagCount then
+            local ok, have = pcall(BagCount, id)
+            if ok and have then it.seen = have end
+        end
         Changed()
         CheckGoal(s)
         FM:Refresh(true)
@@ -1375,6 +1384,26 @@ local function KeyRing()
     return keys
 end
 
+-- How many of an item you carry: bags and bank, worn, key ring.
+-- keys: the key ring's counts (KeyRing()), read once per bag check.
+BagCount = function(id, keys)
+    if not GetItemCount then return nil end
+    local have = GetItemCount(id, true) or 0
+    if IsEquippedItem and IsEquippedItem(id) then have = have + 1 end
+    if not keys then
+        local ok, k = pcall(KeyRing)
+        keys = ok and k or {}
+    end
+    return math.max(have, keys[id] or 0)
+end
+
+-- An item deleted (dragged out and destroyed) is gone, also while a merchant,
+-- the mailbox, the AH or a trade is open (there it would count as handed over).
+local deletedAt = 0
+if type(DeleteCursorItem) == "function" then
+    hooksecurefunc("DeleteCursorItem", function() deletedAt = GetTime() end)
+end
+
 local function CheckBags()
     local s = Session()
     if not (s and s.items and GetItemCount) then return end
@@ -1383,15 +1412,14 @@ local function CheckBags()
     -- Right after a Disenchant cast, the weapon or armour missing from the bags is
     -- the disenchanted one (when the cast's info did not tell which).
     local disenchanting = GetTime() - deSent < 8 or GetTime() - deDone < 4
-    local handing, keys, gone = HandingOver(), nil, nil
+    local handing = HandingOver() and GetTime() - deletedAt > 2
+    local keys, gone
+    do
+        local ok, k = pcall(KeyRing)
+        keys = ok and k or {}
+    end
     for id, it in pairs(s.items) do
-        local have = GetItemCount(id, true) or 0
-        if IsEquippedItem and IsEquippedItem(id) then have = have + 1 end
-        if not keys then
-            local ok, k = pcall(KeyRing)
-            keys = ok and k or {}
-        end
-        have = math.max(have, keys[id] or 0)
+        local have = BagCount(id, keys)
         local keep = math.max(0, it.n - (it.out or 0))
         if it.seen and have < it.seen and have < keep then
             -- Only an item that can be disenchanted: a potion drunk meanwhile is "gone".

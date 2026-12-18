@@ -1,5 +1,10 @@
 # Nibbelz Instance Farm
 
+## 1.4.8 (fix)
+
+- **Deleted items come off the gold and gold per hour**: an item deleted soon after looting it (before the bags were checked again) stayed in the session and kept counting. Each looted item now notes how many of it you carry right away, so deleting, using or destroying it takes it out of the session, and its value off the gold and the gold per hour.
+- Deleting an item while a merchant, the mailbox, the AH or a trade is open counts as deleted, not as sold or handed over.
+
 ## 1.4.7
 
 - **Disenchant list** (for enchanters): a small disenchant icon in the title bar of the gold per hour window opens a list of every green or blue weapon and armour of the running session in your bags (epic items are never listed). Each row has **Disenchant** and **Skip**; a disenchanted or skipped item leaves the list (skipped ones until the next login). Hover a row for the item's tooltip. Not in a fight (the game does not allow it): the list closes when a fight starts and opens again after it. A click only acts while the spell waits for its target, so a failed cast never uses or equips the item. Only for characters with the Enchanting profession. `/gph demo` shows the list with sample items on any character (nothing is disenchanted).
