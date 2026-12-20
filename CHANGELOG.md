@@ -1,5 +1,18 @@
 # Nibbelz Instance Farm
 
+## 1.5.0
+
+- **Better "same instance" detection (not reset)**: every instance has its own number, which the addon reads from the first enemy inside. Going back into an instance that was not reset is now found also when:
+  - other dungeons came in between (Deadmines, then Ragefire, then the same Deadmines again),
+  - another character's entry is in between,
+  - the instance was marked as reset (a reset seen in the chat), but its number shows it was not: the number decides, since a real reset gives the instance a new number.
+
+  Right after the last entry it is merged as before; with others in between it stays its own entry but does not count again for the 5 per hour limit (its tooltip says so). Earlier entries of the last 24 hours are compared.
+- **Fixed: a wrong instance number** (checked against how Nova Instance Tracker does it). Right after leaving, before the addon noticed, the creatures of the world outside could give the entry their number. Going back in then never matched ("Entered" instead of "Same instance as before"), and after a quick hop out it could even say "was reset" although it was not. Now only numbers of this instance's map count, read while you are inside and never during a loading screen.
+- The row tooltip in the instance list shows the instance number, so you can see that two entries are the same instance.
+- **Open or closed, per character**: whether the gold per hour window and the instance limit bar are open is now saved for each character on its own. A character keeps it as it was before until you open or close them there.
+- **Which reset is which**: the red "Reset" button of the gold per hour window now has a tooltip "Reset gold per hour": it throws the running session away and does not reset the instances. The instance reset buttons (round icon in the title bar and on the limit bar, "Reset" in the instance list) say that they reset the dungeons and leave gold per hour alone.
+
 ## 1.4.9
 
 - **A message after every reset**: a click on a reset button (or `/inst reset`) now always gives one line in your chat a moment later: which instances were reset, "All instances have been reset." when there was none to reset, and which could not be reset because players are still inside. In a group, as its leader, the same line goes to the group chat (option "Tell the group about a reset"). The line never says how many instances you have this hour.

@@ -234,6 +234,12 @@ local DE = {
     -- 1.4.9
     ["All instances have been reset."] = "Alle Instanzen wurden zurückgesetzt.",
     ["Not reset, players still inside: %s"] = "Nicht zurückgesetzt, noch Spieler drin: %s",
+    -- 1.5.0
+    ["Instance number"] = "Instanznummer",
+    ["Reset gold per hour"] = "Gold pro Stunde zurücksetzen",
+    ["Throws the running farm session away, without saving it. The instances are not reset (that is the round icon in the title bar)."] = "Wirft die laufende Farm-Session weg, ohne sie zu speichern. Die Instanzen werden nicht zurückgesetzt (das ist das runde Symbol in der Titelleiste).",
+    ["Resets the dungeons, like the reset in the game's menu. Gold per hour is not touched."] = "Setzt die Dungeons zurück, wie der Reset im Spielmenü. Gold pro Stunde bleibt unberührt.",
+    ["The same instance as an earlier entry (not reset): counted once."] = "Dieselbe Instanz wie ein früherer Eintrag (nicht zurückgesetzt): zählt nur einmal.",
 }
 
 local strings = (GetLocale() == "deDE") and DE or {}

@@ -1010,6 +1010,14 @@ local function Init()
     resetBtn:SetPoint("LEFT", stopBtn, "RIGHT", 4, 0)
     resetBtn.danger = true
     if resetBtn.Paint then resetBtn:Paint() end
+    -- Not to be mixed up with the instance reset (the round icon in the title bar).
+    resetBtn:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(L["Reset gold per hour"], 1, 1, 1)
+        GameTooltip:AddLine(L["Throws the running farm session away, without saving it. The instances are not reset (that is the round icon in the title bar)."], 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    resetBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
     detailBtn = St.Button(frame, "+", 24, 20, function()
         Opts().farmDetails = not Opts().farmDetails or nil
         FM:Refresh()
@@ -1183,9 +1191,9 @@ local function Init()
     frame:HookScript("OnHide", function()
         if ticker then ticker:Cancel(); ticker = nil end
         -- Hidden by something else while it should stay open: show it again.
-        if KeepOpen() and Opts().farmOpen and FM:Enabled() then
+        if KeepOpen() and ns.Char().farmOpen and FM:Enabled() then
             C_Timer.After(0, function()
-                if frame and not frame:IsShown() and Opts().farmOpen and FM:Enabled() then frame:Show() end
+                if frame and not frame:IsShown() and ns.Char().farmOpen and FM:Enabled() then frame:Show() end
             end)
         end
     end)
@@ -1233,14 +1241,14 @@ end
 function FM:Open()
     if not (ns.db and FM:Enabled()) then return end
     if not frame then Init() end
-    Opts().farmOpen = true
+    ns.Char().farmOpen = true
     frame:Show()
     frame:Raise()
 end
 
 -- Closed on purpose (X, /gph, the minimap button): stays closed.
 function FM:Close()
-    if ns.db then Opts().farmOpen = nil end
+    if ns.db then ns.Char().farmOpen = nil end
     if frame then frame:Hide() end
 end
 
@@ -1898,7 +1906,7 @@ events:SetScript("OnEvent", function(_, event, text, a2, a3, a4)
             for _, it in pairs(s.items) do it.seen = nil end
         end
         -- Open at logout / reload: open again.
-        if KeepOpen() and Opts().farmOpen then FM:Open() end
+        if KeepOpen() and ns.Char().farmOpen then FM:Open() end
     elseif event == "PLAYER_LOGOUT" then
         local s = Session()
         if s and s.since then

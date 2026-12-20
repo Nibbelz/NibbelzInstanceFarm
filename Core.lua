@@ -357,7 +357,25 @@ local function InitDB()
         if db.opts[k] == nil then db.opts[k] = v end
     end
     db.opts.optFolded = db.opts.optFolded or {}
+    db.chars = db.chars or {}
     ns.db = db
+end
+
+-- This character's own settings (db.chars[name]): which windows are open. A
+-- character without its own yet starts with how it was account-wide before 1.5.0
+-- (opts.farmOpen, opts.instBar).
+local noChar = {}
+function ns.Char()
+    local db = ns.db
+    local name = ns.MyName()
+    if not (db and name) then return noChar end
+    db.chars = db.chars or {}
+    local c = db.chars[name]
+    if not c then
+        c = { farmOpen = db.opts.farmOpen, instBar = db.opts.instBar }
+        db.chars[name] = c
+    end
+    return c
 end
 
 -------------------------------------------------------------------------------

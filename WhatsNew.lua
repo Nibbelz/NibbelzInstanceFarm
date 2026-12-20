@@ -16,6 +16,19 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.5.0",
+        en = {
+            "Going back into an instance that was not reset counts once, also with other dungeons or characters in between: the instance's number from the first enemy decides.",
+            "Fixed: right after leaving, creatures outside could give an entry a wrong instance number. The number now shows in the instance list tooltip.",
+            "Each character remembers on its own whether the gold per hour window and the limit bar are open.",
+            "Tooltips tell the two resets apart: the red Reset of gold per hour throws the session away, the round icon resets the instances.",
+        },
+        de = {
+            "Gehst du zurück in eine Instanz, die nicht zurückgesetzt wurde, zählt sie nur einmal, auch mit anderen Dungeons oder Charakteren dazwischen: Die Nummer der Instanz vom ersten Gegner entscheidet.",
+            "Behoben: Direkt nach dem Verlassen konnten Gegner draußen einem Eintrag eine falsche Instanznummer geben. Die Nummer steht jetzt im Tooltip der Instanzliste.",
+            "Jeder Charakter merkt sich selbst, ob das Gold-pro-Stunde-Fenster und die Limit-Leiste offen sind.",
+            "Tooltips unterscheiden die beiden Resets: Das rote Zurücksetzen von Gold pro Stunde wirft die Session weg, das runde Symbol setzt die Instanzen zurück.",
+        } },
     { "1.4.9",
         en = {
             "Reset button: a small reset icon on the limit bar and in the title bar of the gold per hour window resets all instances.",

@@ -38,7 +38,8 @@ local guidEvents, WatchGUIDs   -- enemy events while the instance number is unkn
 --  Counting
 -------------------------------------------------------------------------------
 -- Dungeons count for the limit, raids do not.
-local function Counts(e) return e.kind ~= "raid" end
+-- e.same: the same instance (same number) as an earlier entry, which counts already.
+local function Counts(e) return e.kind ~= "raid" and not e.same end
 
 -- The time an entry counts from: when you left it (or entered, while still inside).
 local function CountTime(e) return (e.left and e.left > 0) and e.left or e.t end
@@ -366,19 +367,51 @@ IT.Loot = Loot
 -------------------------------------------------------------------------------
 --  Same instance: the instance's own number in the enemies' GUIDs
 --  ("Creature-0-<server>-<map>-<instance>-<npc>-<spawn>") and in spell casts
---  ("Cast-<type>-<server>-<map>-<instance>-<spell>-<cast>"). Only an enemy can say
---  "a different instance" (a reset): a spell cast may only confirm "the same", so a
---  cast with an odd number never splits an entry after dying or hopping out.
+--  ("Cast-<type>-<server>-<map>-<instance>-<spell>-<cast>"), like Nova Instance
+--  Tracker reads it. Only a GUID of this instance's map counts: right after leaving
+--  (or before the entry is made) the creatures of the world outside are still
+--  around and carry the world's number, which would otherwise end up in the entry
+--  and never match again. Only an enemy can say "a different instance" (a reset);
+--  a spell cast may set the number and confirm "the same".
 -------------------------------------------------------------------------------
+-- An earlier entry (last 24 hours, any character) of the same instance with this
+-- number: it was not reset. The number decides, not a reset seen in the chat:
+-- after a real reset the game gives the instance a new number.
+local function SameBefore(e, uid)
+    local now = time()
+    for _, p in ipairs(List()) do
+        if p ~= e then
+            if p.t < now - 86400 then break end
+            if p.id == e.id and p.uid == uid and not p.same then return p end
+        end
+    end
+    return nil
+end
+
+-- Is there an earlier entry of this instance with a known number to compare with?
+local function KnownBefore(e)
+    local now = time()
+    for _, p in ipairs(List()) do
+        if p ~= e then
+            if p.t < now - 86400 then break end
+            if p.id == e.id and p.uid then return true end
+        end
+    end
+    return false
+end
+
 local function CheckGUID(guid)
     local e = current
     if not e or e.uid then return end
     guid = Plain(guid, "string")
     if not guid then return end
-    local kind, _, _, _, uid = strsplit("-", guid)
+    local kind, _, _, map, uid = strsplit("-", guid)
     if kind ~= "Creature" and kind ~= "Cast" then return end
     uid = tonumber(uid)
     if not uid or uid <= 0 then return end
+    -- Only from this instance: its map, and you are inside it now.
+    if e.id and tonumber(map) ~= e.id then return end
+    if not IsInInstance() then return end
     local fromCast = kind == "Cast"
     -- Came back (died, hopped out): is it really the instance we were in?
     if e.checkUid then
@@ -406,9 +439,10 @@ local function CheckGUID(guid)
         return
     end
     local list = List()
-    local prev = list[2]
-    if list[1] == e and prev and prev.id == e.id and prev.uid == uid and not prev.reset then
-        -- The same instance as the entry before: merge, count once.
+    local prev = SameBefore(e, uid)
+    if prev then prev.reset = nil end   -- same number: it was not reset after all
+    if prev and list[1] == e and list[2] == prev and prev.char == e.char then
+        -- The same instance as the entry right before: merge, count once.
         prev.left = nil
         prev.money0 = prev.money0 or e.money0
         for _, k in ipairs(LOOT_KEYS) do
@@ -417,6 +451,16 @@ local function CheckGUID(guid)
         tremove(list, 1)
         current = prev
         ns.Print(format(L["Same instance as before: %s counted once"], prev.name) .. "  ·  " .. IT:LockoutText())
+        Changed()
+        return
+    end
+    if prev then
+        -- The same instance as an earlier entry, with others in between (another
+        -- dungeon, another character): it stays its own entry but does not count
+        -- again for the limit.
+        e.uid, e.same = uid, true
+        cache.changes = -1
+        ns.Print(format(L["Same instance as before: %s counted once"], e.name) .. "  ·  " .. IT:LockoutText())
         Changed()
         return
     end
@@ -434,10 +478,10 @@ local function CheckUnit(unit)
     if ok2 then CheckGUID(guid) end
 end
 
--- The game's lines about resets ("X has been reset.") and about the limit.
--- "Cannot reset X. There are players still inside" also
--- resets it for everyone outside. The entries of that instance count as reset, so
--- going in again is a new instance even with the same number.
+-- The game's lines about resets ("X has been reset." marks the entries of that
+-- instance as reset; "Cannot reset X. There are players still inside" does not)
+-- and about the limit. A reset mark is only a hint: the instance's number seen
+-- inside decides (SameBefore).
 local PREFIX = "NibbelzIF"
 if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
 
@@ -565,6 +609,7 @@ function IT:ResetTooltip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
     GameTooltip:AddLine(L["Reset all instances"], 1, 1, 1)
     GameTooltip:AddLine(IT:LockoutText(), 1, 1, 1)
+    GameTooltip:AddLine(L["Resets the dungeons, like the reset in the game's menu. Gold per hour is not touched."], 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine(L["Outside only; in a group only as its leader. The group is told in the chat."], 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
 end
@@ -713,6 +758,8 @@ local function Make(l)
         if e.xp and e.xp > 0 then GameTooltip:AddDoubleLine(L["XP gained"], tostring(e.xp), 1, 1, 1, 1, 1, 1) end
         if e.levels then GameTooltip:AddDoubleLine(L["Levels gained"], tostring(e.levels), 1, 1, 1, 1, 1, 1) end
         if e.kind == "raid" then GameTooltip:AddLine(L["Raids do not count for the instance limit."], 0.6, 0.6, 0.6, true) end
+        if e.uid or e.checkUid then GameTooltip:AddDoubleLine(L["Instance number"], tostring(e.uid or e.checkUid), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6) end
+        if e.same then GameTooltip:AddLine(L["The same instance as an earlier entry (not reset): counted once."], 0.6, 0.6, 0.6, true) end
         if e.reset then GameTooltip:AddLine(L["Reset afterwards"], 0.6, 0.6, 0.6) end
         GameTooltip:AddLine(L["Right-click: delete this entry"], 0.6, 0.6, 0.6)
         GameTooltip:Show()
@@ -797,12 +844,7 @@ local function Init()
     clear:SetPoint("RIGHT", frame.close, "LEFT", -8, 0)
     local reset = St.Button(frame.bar, L["Reset"], 80, 18, function() IT:Reset() end)
     reset:SetPoint("RIGHT", clear, "LEFT", -6, 0)
-    reset:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine(L["Reset all instances"], 1, 1, 1)
-        GameTooltip:AddLine(L["Outside only; in a group only as its leader. The group is told in the chat."], 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
-    end)
+    reset:HookScript("OnEnter", function(self) IT:ResetTooltip(self) end)
     reset:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
     head = St.Text(frame, 14)
@@ -1014,9 +1056,9 @@ local function BuildBar()
     end)
 end
 
--- Show or hide the bar (opts.instBar, off by default).
+-- Show or hide the bar (per character: ns.Char().instBar, off by default).
 function IT:SetBarShown(on)
-    ns.db.opts.instBar = on or nil
+    ns.Char().instBar = on or nil
     if on and IT:Enabled() then
         if not bar then BuildBar() end
         bar:Show()
@@ -1027,19 +1069,21 @@ function IT:SetBarShown(on)
     if ns.Options and ns.Options.Sync then ns.Options:Sync() end
 end
 
-function IT:BarShown() return ns.db and ns.db.opts.instBar == true end
+function IT:BarShown() return ns.db ~= nil and ns.Char().instBar == true end
 
 -------------------------------------------------------------------------------
 --  Events
 -------------------------------------------------------------------------------
--- The enemy events (target, mouseover, nameplates) are only listened to while the
--- current instance's number is still unknown: usually the first enemy in sight.
+-- The enemy events (target, mouseover, nameplates) are only listened to while the current instance's number is still unknown:
+-- usually the first enemy in sight. Off during loading screens.
 guidEvents = CreateFrame("Frame")
 guidEvents:SetScript("OnEvent", function(self, event, unit, castGUID)
     if not (current and not current.uid) then
         WatchGUIDs(false)
         return
     end
+    -- No combat log: registering it is a protected action on this client
+    -- (ADDON_ACTION_FORBIDDEN), Nova Instance Tracker leaves it out there too.
     if event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_START" then CheckGUID(castGUID)
     elseif event == "PLAYER_TARGET_CHANGED" then CheckUnit("target")
     elseif event == "UPDATE_MOUSEOVER_UNIT" then CheckUnit("mouseover")
@@ -1053,9 +1097,7 @@ local function NeedCasts()
     local e = current
     if not e or e.uid then return false end
     if e.checkUid then return true end
-    local list = List()
-    local prev = list[2]
-    return list[1] == e and prev ~= nil and prev.id == e.id and prev.uid ~= nil and not prev.reset
+    return KnownBefore(e)
 end
 WatchGUIDs = function(on)
     if on and not guidEvents.on then
@@ -1079,7 +1121,7 @@ end
 function IT:Enabled() return not (ns.db and ns.db.opts.instOn == false) end
 
 local events = CreateFrame("Frame")
-local TRACK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "CHAT_MSG_SYSTEM", "CHAT_MSG_ADDON" }
+local TRACK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT", "CHAT_MSG_SYSTEM", "CHAT_MSG_ADDON" }
 
 function IT:SetEnabled(on)
     ns.db.opts.instOn = on and true or false
@@ -1128,6 +1170,9 @@ events:SetScript("OnEvent", function(_, event, a1, a2, _, a4)
             -- The bar, if switched on: shown after login, repainted on every zone change.
             if IT:BarShown() then IT:SetBarShown(true) end
         end)
+    elseif event == "PLAYER_LEAVING_WORLD" then
+        -- Loading screen: no numbers until the new place is known (like Nova).
+        WatchGUIDs(false)
     elseif event == "PLAYER_LOGOUT" then
         Leave()
     elseif event == "CHAT_MSG_SYSTEM" then
