@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local DE = {
-    ["%d dungeons in the last 24 hours"] = "%d Dungeons in den letzten 24 Stunden",
+    ["%d instances in the last 24 hours"] = "%d Instanzen in den letzten 24 Stunden",
     ["%s was reset: a new instance"] = "%s wurde zurückgesetzt: eine neue Instanz",
     ["AH prices: "] = "AH-Preise: ",
     ["AH value"] = "AH-Wert",
@@ -49,7 +49,6 @@ local DE = {
     ["Pause"] = "Pause",
     ["Per hour counts: "] = "Pro Stunde zählt: ",
     ["Press Start to begin a farm session."] = "Mit Start beginnt eine Farm-Session.",
-    ["Raids do not count for the instance limit."] = "Raids zählen nicht für das Instanzlimit.",
     ["Reload now"] = "Jetzt neu laden",
     ["Reset afterwards"] = "Danach zurückgesetzt",
     ["Reset"] = "Zurücksetzen",
@@ -84,7 +83,7 @@ local DE = {
     ["per hour counts coins + %s"] = "pro Stunde zählt Münzen + %s",
     ["raid"] = "Raid",
     ["this hour"] = "diese Stunde",
-    ["5 dungeons per hour, account-wide: every character of the account counts. Raids do not count. WoW Forever has no day limit."] = "5 Dungeons pro Stunde, accountweit: jeder Charakter des Accounts zählt mit. Raids zählen nicht. WoW Forever hat kein Tageslimit.",
+    ["5 instances per hour, account-wide: every character of the account counts. Dungeons and raids both count. WoW Forever has no day limit."] = "5 Instanzen pro Stunde, accountweit: jeder Charakter des Accounts zählt mit. Dungeons und Raids zählen beide. WoW Forever hat kein Tageslimit.",
     ["Gold per hour is switched off (/nif)."] = "Gold pro Stunde ist ausgeschaltet (/nif).",
     ["The instance tracker is switched off (/nif)."] = "Der Instanz-Tracker ist ausgeschaltet (/nif).",
     ["Right-click: gold per hour"] = "Rechtsklick: Gold pro Stunde",
@@ -127,7 +126,7 @@ local DE = {
     ["%s left"] = "noch %s",
     [", %d items"] = ", %d Items",
     [", %s XP"] = ", %s XP",
-    ["A dungeon counts from the moment you leave it."] = "Ein Dungeon zählt ab dem Moment, in dem du ihn verlässt.",
+    ["An instance counts from the moment you leave it."] = "Eine Instanz zählt ab dem Moment, in dem du sie verlässt.",
     ["Day limit (30 in 24 hours)"] = "Tageslimit (30 in 24 Stunden)",
     ["An instance is free again."] = "Eine Instanz ist wieder frei.",
     ["Best session"] = "Beste Session",
@@ -185,7 +184,7 @@ local DE = {
     ["free in %s"] = "frei in %s",
     ["free in %s (%s)"] = "frei in %s (%s)",
     ["counts from leaving"] = "zählt ab Verlassen",
-    ["No dungeon counts right now."] = "Gerade zählt kein Dungeon.",
+    ["No instance counts right now."] = "Gerade zählt keine Instanz.",
     -- 1.3.1
     ["Keep the window open"] = "Fenster bleibt offen",
     -- 1.4.0

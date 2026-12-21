@@ -16,6 +16,13 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.5.1",
+        en = {
+            "Raids now count for the 5 per hour instance limit, like dungeons. Going back into the same raid counts once.",
+        },
+        de = {
+            "Raids zählen jetzt wie Dungeons für das Limit von 5 Instanzen pro Stunde. Zurück in denselben Raid zählt nur einmal.",
+        } },
     { "1.5.0",
         en = {
             "Going back into an instance that was not reset counts once, also with other dungeons or characters in between: the instance's number from the first enemy decides.",

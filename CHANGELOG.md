@@ -1,5 +1,9 @@
 # Nibbelz Instance Farm
 
+## 1.5.1
+
+- **Raids count for the instance limit**: a raid you enter now counts for the 5 per hour like a dungeon, in the limit bar, the instance list, the alerts and the minimap tooltip. Raids of the last hour that are already in the list count too. Going back into the same raid (same instance number) still counts once.
+
 ## 1.5.0
 
 - **Better "same instance" detection (not reset)**: every instance has its own number, which the addon reads from the first enemy inside. Going back into an instance that was not reset is now found also when:

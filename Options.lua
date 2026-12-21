@@ -387,7 +387,7 @@ local function Build()
         ns.Instances:SetBarShown(on)
     end)
     Check(controls.instBar)
-    Note(L["5 dungeons per hour, account-wide: every character of the account counts. Raids do not count. WoW Forever has no day limit."], 30)
+    Note(L["5 instances per hour, account-wide: every character of the account counts. Dungeons and raids both count. WoW Forever has no day limit."], 30)
     Row({ Btn(L["Instances"], function() ns.Instances:Toggle() end), Btn(L["Reset instances"], function() ns.Instances:Reset() end) })
     EndSection()
 

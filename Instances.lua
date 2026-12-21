@@ -1,5 +1,5 @@
 -- Instances.lua: the dungeons and raids you were in, and the instance limit
--- (5 dungeons per hour, account-wide; raids do not count).
+-- (5 per hour, account-wide; dungeons and raids both count).
 --
 -- Entering: on loading into a dungeon or raid an entry is made (name, character,
 -- time, money and XP at the start). Leaving: on loading out or logging out, the end
@@ -17,7 +17,7 @@ local tinsert, tremove = table.insert, table.remove
 local IT = {}
 ns.Instances = IT
 
-local HOUR_LIMIT = 5      -- dungeons per hour (WoW Forever, like Classic)
+local HOUR_LIMIT = 5      -- dungeons and raids per hour (WoW Forever, like Classic)
 local DAY_LIMIT = 30      -- dungeons per 24 hours: not on WoW Forever (Nova Instance Tracker counts
                           -- none there either), so only when switched on (opts.instDaily)
 IT.HOUR_LIMIT, IT.DAY_LIMIT = HOUR_LIMIT, DAY_LIMIT
@@ -37,9 +37,9 @@ local guidEvents, WatchGUIDs   -- enemy events while the instance number is unkn
 -------------------------------------------------------------------------------
 --  Counting
 -------------------------------------------------------------------------------
--- Dungeons count for the limit, raids do not.
+-- Dungeons and raids both count for the limit.
 -- e.same: the same instance (same number) as an earlier entry, which counts already.
-local function Counts(e) return e.kind ~= "raid" and not e.same end
+local function Counts(e) return not e.same end
 
 -- The time an entry counts from: when you left it (or entered, while still inside).
 local function CountTime(e) return (e.left and e.left > 0) and e.left or e.t end
@@ -120,7 +120,7 @@ end
 function IT:AddActiveLines(tip)
     local active, now = self:Active(), time()
     if #active == 0 then
-        tip:AddLine(L["No dungeon counts right now."], 0.6, 0.6, 0.6)
+        tip:AddLine(L["No instance counts right now."], 0.6, 0.6, 0.6)
         return
     end
     for _, a in ipairs(active) do
@@ -757,7 +757,6 @@ local function Make(l)
         end
         if e.xp and e.xp > 0 then GameTooltip:AddDoubleLine(L["XP gained"], tostring(e.xp), 1, 1, 1, 1, 1, 1) end
         if e.levels then GameTooltip:AddDoubleLine(L["Levels gained"], tostring(e.levels), 1, 1, 1, 1, 1, 1) end
-        if e.kind == "raid" then GameTooltip:AddLine(L["Raids do not count for the instance limit."], 0.6, 0.6, 0.6, true) end
         if e.uid or e.checkUid then GameTooltip:AddDoubleLine(L["Instance number"], tostring(e.uid or e.checkUid), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6) end
         if e.same then GameTooltip:AddLine(L["The same instance as an earlier entry (not reset): counted once."], 0.6, 0.6, 0.6, true) end
         if e.reset then GameTooltip:AddLine(L["Reset afterwards"], 0.6, 0.6, 0.6) end
@@ -814,7 +813,7 @@ function IT:Refresh(keepOffset)
     head:SetText(self:LockoutText())
     PaintSlots()
     -- The limit is per account: every character of it counts, whatever the list shows.
-    sub:SetText(L["Account-wide"] .. "  ·  " .. format(L["%d dungeons in the last 24 hours"], day)
+    sub:SetText(L["Account-wide"] .. "  ·  " .. format(L["%d instances in the last 24 hours"], day)
         .. "   |cffffbb33*|r " .. L["counts this hour"])
     allBox:SetChecked(ns.db.opts.instAll ~= false)
     list:SetData(Rows(), keepOffset)
@@ -894,7 +893,7 @@ local function Init()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(L["The 5 places of this hour"])
         IT:AddActiveLines(GameTooltip)
-        GameTooltip:AddLine(L["A dungeon counts from the moment you leave it."], 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(L["An instance counts from the moment you leave it."], 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     slotBar:SetScript("OnLeave", function() GameTooltip:Hide() end)
