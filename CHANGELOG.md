@@ -1,5 +1,14 @@
 # Nibbelz Instance Farm
 
+## 1.5.3
+
+- **Fixed: the same instance was counted twice.** This client hides the instance number of enemies and spell casts inside instances, so the detection of 1.5.0 never had anything to compare. Now what happened decides: going back into an instance you left less than an hour ago, with no reset in between, goes on with the old entry. The second entry is not made any more, and the chat says "Same instance as before". This also works after dying, logging out, a reload, and with other dungeons or characters in between.
+- As a group member the game does not tell you about the leader's reset. There, only going back after dying, after logging in inside, or into a raid counts as the same instance; otherwise it is a new entry.
+
+## 1.5.2
+
+- **Fixed: empty buttons after logging in**: labels such as "Stop & save" and "Reset", or the choice in the dropdown of the gold per hour window, could stay empty after a fresh start of the game, when the addon's own font was not ready yet. All texts are now drawn again after every loading screen and when a window opens.
+
 ## 1.5.1
 
 - **Raids count for the instance limit**: a raid you enter now counts for the 5 per hour like a dungeon, in the limit bar, the instance list, the alerts and the minimap tooltip. Raids of the last hour that are already in the list count too. Going back into the same raid (same instance number) still counts once.

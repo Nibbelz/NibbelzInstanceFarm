@@ -16,6 +16,20 @@ local SHOW_MAX = 4   -- versions shown at most (the newest first)
 
 -- Newest first. Keep each line short: what changed, and where / how to use it.
 local NOTES = {
+    { "1.5.3",
+        en = {
+            "Fixed: the same instance was counted twice. Going back within an hour without a reset now goes on with the old entry (as a group member only after dying, logging in inside, or in a raid).",
+        },
+        de = {
+            "Behoben: Dieselbe Instanz wurde doppelt gezählt. Gehst du innerhalb einer Stunde ohne Reset zurück, läuft der alte Eintrag weiter (als Gruppenmitglied nur nach einem Tod, nach dem Einloggen in der Instanz oder im Raid).",
+        } },
+    { "1.5.2",
+        en = {
+            "Fixed: button labels and the dropdown text of the gold per hour window could be empty after logging in.",
+        },
+        de = {
+            "Behoben: Beschriftungen der Buttons und der Text im Auswahlfeld des Gold-pro-Stunde-Fensters konnten nach dem Einloggen leer sein.",
+        } },
     { "1.5.1",
         en = {
             "Raids now count for the 5 per hour instance limit, like dungeons. Going back into the same raid counts once.",

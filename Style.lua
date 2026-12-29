@@ -269,6 +269,9 @@ function St.Panel(frame, a, edgeA)
     return bg
 end
 
+-- Every text of the addon, to draw it again (St.RedrawTexts).
+local texts = setmetatable({}, { __mode = "k" })
+
 function St.Text(parent, size, justify, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")
     local flags = theme.outline or ""
@@ -281,8 +284,37 @@ function St.Text(parent, size, justify, layer)
     fs:SetJustifyV("MIDDLE")
     fs:SetWordWrap(false)
     fs:SetTextColor(1, 1, 1, 1)
+    texts[fs] = true
     return fs
 end
+
+-- Right after the game starts the own font is used for the first time, and the client
+-- may not have it ready yet: a text set in that moment can stay empty, and setting the
+-- same text again changes nothing (labels such as "Stop & save" are only set once).
+-- So every text gets its font and its text anew: after each loading screen, and
+-- when a window opens (see St.Window).
+function St.RedrawTexts()
+    for fs in pairs(texts) do
+        local text = fs:GetText()
+        if text and text ~= "" then
+            local _, size, flags = fs:GetFont()
+            size, flags = (size and size > 0) and size or 11, flags or ""
+            -- Another font first: the same one again would change nothing.
+            fs:SetFont(STANDARD_TEXT_FONT, size, flags)
+            if not fs:SetFont(fontPath, size, flags) then fs:SetFont(STANDARD_TEXT_FONT, size, flags) end
+            fs:SetText("")
+            fs:SetText(text)
+        end
+    end
+end
+
+local redraw = CreateFrame("Frame")
+redraw:RegisterEvent("PLAYER_ENTERING_WORLD")
+redraw:SetScript("OnEvent", function()
+    -- Twice: the second time for a slow start, when the font is still loading.
+    C_Timer.After(0.5, St.RedrawTexts)
+    C_Timer.After(4, St.RedrawTexts)
+end)
 
 function St.Fill(parent, color, layer, sub)
     local t = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
@@ -463,7 +495,10 @@ function St.Window(name, w, h, title, posKey)
         f.title:SetWordWrap(false)
         f.title:SetWidth(max(40, limit - tl - 8))
     end
-    f:HookScript("OnShow", function() C_Timer.After(0, FitTitle) end)
+    f:HookScript("OnShow", function()
+        C_Timer.After(0, FitTitle)
+        ns.Debounce("redrawTexts", 0.1, St.RedrawTexts)
+    end)
     f:HookScript("OnSizeChanged", function() C_Timer.After(0, FitTitle) end)
 
     if blizz and UIPanelCloseButton then

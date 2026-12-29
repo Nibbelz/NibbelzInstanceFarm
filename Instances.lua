@@ -4,9 +4,8 @@
 -- Entering: on loading into a dungeon or raid an entry is made (name, character,
 -- time, money and XP at the start). Leaving: on loading out or logging out, the end
 -- time and the gold and XP gained are saved.
--- Same instance: the GUID of every enemy carries the instance's own number. When
--- you come back into an instance you were just in (after dying, a disconnect, a
--- quick hop out), the new entry is merged into the old one instead of counting twice.
+-- Same instance: coming back into an instance that was not reset goes on with the
+-- old entry instead of making a second one (SameRun).
 -- Approach inspired by NovaInstanceTracker; this is an own implementation.
 local _, ns = ...
 local St, L = ns.St, ns.L
@@ -32,15 +31,11 @@ end
 
 local current             -- the entry of the instance you are in, or nil
 local bar                 -- the small limit bar (see "The bar" below)
-local guidEvents, WatchGUIDs   -- enemy events while the instance number is unknown (see Events)
 
 -------------------------------------------------------------------------------
 --  Counting
 -------------------------------------------------------------------------------
 -- Dungeons and raids both count for the limit.
--- e.same: the same instance (same number) as an earlier entry, which counts already.
-local function Counts(e) return not e.same end
-
 -- The time an entry counts from: when you left it (or entered, while still inside).
 local function CountTime(e) return (e.left and e.left > 0) and e.left or e.t end
 
@@ -67,20 +62,18 @@ function IT:Lockout()
         local hour, day, nextChange = 0, 0, now + 86400
         local slots, dayTimes = {}, {}
         for _, e in ipairs(List()) do
-            if Counts(e) then
-                local t = CountTime(e)
-                if now - t < 86400 then
-                    day = day + 1
-                    dayTimes[#dayTimes + 1] = t
-                    nextChange = min(nextChange, t + 86400)
-                    if now - t < 3600 then
-                        hour = hour + 1
-                        slots[#slots + 1] = t
-                        nextChange = min(nextChange, t + 3600)
-                    end
-                elseif e.t < now - 86400 then
-                    break   -- newest first: everything after this is older still
+            local t = CountTime(e)
+            if now - t < 86400 then
+                day = day + 1
+                dayTimes[#dayTimes + 1] = t
+                nextChange = min(nextChange, t + 86400)
+                if now - t < 3600 then
+                    hour = hour + 1
+                    slots[#slots + 1] = t
+                    nextChange = min(nextChange, t + 3600)
                 end
+            elseif e.t < now - 86400 then
+                break   -- newest first: everything after this is older still
             end
         end
         table.sort(slots)
@@ -103,13 +96,11 @@ end
 function IT:Active()
     local now, out = time(), {}
     for _, e in ipairs(List()) do
-        if Counts(e) then
-            local t = CountTime(e)
-            if now - t < 3600 then
-                out[#out + 1] = { e = e, free = t + 3600, inside = not (e.left and e.left > 0) }
-            elseif e.t < now - 86400 then
-                break
-            end
+        local t = CountTime(e)
+        if now - t < 3600 then
+            out[#out + 1] = { e = e, free = t + 3600, inside = not (e.left and e.left > 0) }
+        elseif e.t < now - 86400 then
+            break
         end
     end
     table.sort(out, function(a, b) return a.free < b.free end)
@@ -210,24 +201,21 @@ local function Close(e)
 end
 
 -- A new dungeon that filled the limit: say so on screen, with the time the next is free.
-local function LimitWarning(e)
-    if Counts(e) then
-        local hour, _, wait = IT:Lockout()
-        if hour >= HOUR_LIMIT and ns.db.opts.instAlerts ~= false and RaidNotice_AddMessage and RaidWarningFrame then
-            local text = format(L["Instance limit reached: %d/%d"], hour, HOUR_LIMIT)
-            if wait > 0 then text = text .. "  ·  " .. format(L["next free in %s"], Clock(wait)) end
-            pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.8, b = 0 })
-        end
+local function LimitWarning()
+    local hour, _, wait = IT:Lockout()
+    if hour >= HOUR_LIMIT and ns.db.opts.instAlerts ~= false and RaidNotice_AddMessage and RaidWarningFrame then
+        local text = format(L["Instance limit reached: %d/%d"], hour, HOUR_LIMIT)
+        if wait > 0 then text = text .. "  ·  " .. format(L["next free in %s"], Clock(wait)) end
+        pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.8, b = 0 })
     end
 end
 
-local function Announce(e, again)
+local function Announce(e)
     cache.changes = -1   -- the new entry is not in the counts yet
     if ns.db.opts.instMsg ~= false then
-        local what = again and L["Back in %s"] or L["Entered %s"]
-        ns.Print(format(what, "|cffffffff" .. e.name .. "|r") .. "  ·  " .. IT:LockoutText())
+        ns.Print(format(L["Entered %s"], "|cffffffff" .. e.name .. "|r") .. "  ·  " .. IT:LockoutText())
     end
-    if not again then LimitWarning(e) end
+    LimitWarning()
 end
 
 -- A new entry at the top of the list (money, level and XP now).
@@ -245,74 +233,69 @@ local function NewEntry(name, id, diff, diffName, kind)
     return e
 end
 
+-- Alone or the leader of the group: only then the game tells you about every reset.
+local function Leads()
+    return not IsInGroup() or Plain(UnitIsGroupLeader("player")) == true
+end
+
+-- The entry of the instance you are coming back into (its place in the list), or
+-- nil when it is a new one. The game hides the instance's own number inside
+-- instances (the GUIDs of enemies and spell casts are secret values on this
+-- client), so what happened decides: this character's latest entry of this
+-- instance is the same one when it was left less than an hour ago and no reset was
+-- seen since ("X has been reset.", or told by the leader's Nibbelz Instance Farm).
+-- As a group member you do not see the leader's reset: then it is only the same
+-- after dying (back as a ghost), after logging in or reloading inside, or in a raid.
+local SAME_FOR = 3600
+local function SameRun(id, kind, wasInside)
+    local me, now = ns.MyName(), time()
+    for i, p in ipairs(List()) do
+        if p.id == id and p.char == me then
+            if p.reset or now - CountTime(p) >= SAME_FOR then return nil end
+            if wasInside or p.ghostOut or kind == "raid" or (p.lead ~= false and Leads()) then return i end
+            return nil
+        end
+    end
+    return nil
+end
+
 local function Enter(isReload, isLogin)
     local inInstance, kind = IsInInstance()
     if not (inInstance and (kind == "party" or kind == "raid")) then return end
     local name, _, diff, diffName, _, _, _, id = GetInstanceInfo()
     id = Plain(id, "number")
     name = Plain(name, "string") or "?"
+    if not id then return end
     local list = List()
-    local last = list[1]
-    local me = ns.MyName()
-    local lastOpen = last and not (last.left and last.left > 0)
-    -- A /reload inside: the open entry of this instance goes on.
-    if not isLogin and lastOpen and last.id == id then
-        current = last
-        return
-    end
-    -- A /reload also fires the logout event, which closed the entry a moment ago:
-    -- open it again (same instance, same character, closed seconds ago).
-    if isReload and last and last.id == id and last.char == me and last.left and time() - last.left < 120 and not last.reset then
-        last.left = nil
-        current = last
+    -- A loading screen inside the same instance: the open entry goes on.
+    if current and current.id == id and not (current.left and current.left > 0) then return end
+    -- From one instance straight into another: close the old one first.
+    if current then Close(current) end
+    current = nil
+    -- Not reset: the old entry goes on, no second one is made.
+    local same = SameRun(id, kind, isReload or isLogin)
+    if same then
+        local e = tremove(list, same)
+        tinsert(list, 1, e)   -- newest first
+        e.left, e.ghostOut = nil, nil
+        current = e
         Changed()
+        if not isReload and ns.db.opts.instMsg ~= false then
+            ns.Print(format(L["Same instance as before: %s counted once"], "|cffffffff" .. name .. "|r") .. "  ·  " .. IT:LockoutText())
+        end
         return
     end
-    -- Logged in inside (also after a disconnect): the group may have reset the
-    -- instance while you were offline, and the game tells you nothing. Like Nova
-    -- Instance Tracker, this counts as a new instance; the first enemy or spell
-    -- cast shows the instance's number, and when it is the one of the entry
-    -- before, the two are merged again ("Same instance as before", CheckGUID).
+    -- An entry never closed (a crash): close it now.
+    local last = list[1]
+    if last and not (last.left and last.left > 0) then last.left = time() end
+    current = NewEntry(name, id, Plain(diff, "number"), Plain(diffName, "string"), kind)
+    current.lead = Leads()
     if isLogin then
-        if lastOpen then
-            -- Never closed (a disconnect or a crash): close it now.
-            if last.char == me then Close(last) else last.left = time() end
-        end
-        current = NewEntry(name, id, Plain(diff, "number"), Plain(diffName, "string"), kind)
         if ns.db.opts.instMsg ~= false then
             cache.changes = -1
             ns.Print(format(L["Logged in inside %s"], "|cffffffff" .. name .. "|r") .. "  ·  " .. IT:LockoutText())
         end
-        Changed()
-        return
-    end
-    -- From one instance straight into another: close the old one first.
-    if current and current.id ~= id then Close(current) end
-    -- Back into the same instance with this character, after dying (released, ran
-    -- back as a ghost: up to an hour) or a quick hop out (5 minutes): probably the
-    -- same entry. But the group may have reset it meanwhile: when its number is
-    -- known, the first enemy inside decides (CheckGUID). After a death with the
-    -- number unknown it stays the same entry (a reset shows "X has been reset."
-    -- to the leader, which marks the entry); after a hop out it is a new entry,
-    -- merged back if the number turns out the same.
-    local away = last and last.left and time() - last.left
-    local ghostBack = away and last.ghostOut and away < 3600
-    local hopBack = away and last.uid and away < 300
-    if last and last.id == id and last.char == me and not last.reset and (ghostBack or hopBack) then
-        last.prevLeft = last.left
-        if last.uid then
-            last.checkUid = last.uid
-            last.uid = nil
-        end
-        last.left = nil
-        last.ghostOut = nil
-        current = last
-        Announce(last, true)
-        Changed()
-        return
-    end
-    current = NewEntry(name, id, Plain(diff, "number"), Plain(diffName, "string"), kind)
-    if not isReload then
+    elseif not isReload then
         Announce(current)
         ns.Farm:AskInstance(name)   -- opts.farmInstance: "Start gold per hour?"
     end
@@ -323,11 +306,7 @@ local function Leave()
     if current then
         -- Released after dying: the way back as a ghost is not a new instance.
         local ok, dead = pcall(UnitIsDeadOrGhost, "player")
-        if ok and dead == true then current.ghostOut = true end
-        -- Left again before an enemy told us which instance it was: keep it as the same.
-        if current.checkUid then
-            current.uid, current.checkUid, current.prevLeft = current.checkUid, nil, nil
-        end
+        if ok and Plain(dead) == true then current.ghostOut = true end
         Close(current)
     end
     current = nil
@@ -339,7 +318,6 @@ end
 --  vendor value, items you chose not to count left out). Not the change of your
 --  money: repairs, purchases or the mail would hide what you looted.
 -------------------------------------------------------------------------------
-local LOOT_KEYS = { "coins", "items", "vendor", "value" }
 local function Inside() return current ~= nil and IT:Enabled() end
 ns.OnCoins(Inside, function(copper)
     current.coins = (current.coins or 0) + copper
@@ -365,123 +343,31 @@ end
 IT.Loot = Loot
 
 -------------------------------------------------------------------------------
---  Same instance: the instance's own number in the enemies' GUIDs
---  ("Creature-0-<server>-<map>-<instance>-<npc>-<spawn>") and in spell casts
---  ("Cast-<type>-<server>-<map>-<instance>-<spell>-<cast>"), like Nova Instance
---  Tracker reads it. Only a GUID of this instance's map counts: right after leaving
---  (or before the entry is made) the creatures of the world outside are still
---  around and carry the world's number, which would otherwise end up in the entry
---  and never match again. Only an enemy can say "a different instance" (a reset);
---  a spell cast may set the number and confirm "the same".
+--  The instance's own number, from the GUID of what you loot (the only one not
+--  hidden inside). Only shown in the tooltip: this client may scramble it, so it
+--  does not decide anything.
 -------------------------------------------------------------------------------
--- An earlier entry (last 24 hours, any character) of the same instance with this
--- number: it was not reset. The number decides, not a reset seen in the chat:
--- after a real reset the game gives the instance a new number.
-local function SameBefore(e, uid)
-    local now = time()
-    for _, p in ipairs(List()) do
-        if p ~= e then
-            if p.t < now - 86400 then break end
-            if p.id == e.id and p.uid == uid and not p.same then return p end
-        end
-    end
-    return nil
-end
-
--- Is there an earlier entry of this instance with a known number to compare with?
-local function KnownBefore(e)
-    local now = time()
-    for _, p in ipairs(List()) do
-        if p ~= e then
-            if p.t < now - 86400 then break end
-            if p.id == e.id and p.uid then return true end
-        end
-    end
-    return false
-end
-
-local function CheckGUID(guid)
+local function ReadNumber()
     local e = current
-    if not e or e.uid then return end
-    guid = Plain(guid, "string")
-    if not guid then return end
-    local kind, _, _, map, uid = strsplit("-", guid)
-    if kind ~= "Creature" and kind ~= "Cast" then return end
-    uid = tonumber(uid)
-    if not uid or uid <= 0 then return end
-    -- Only from this instance: its map, and you are inside it now.
-    if e.id and tonumber(map) ~= e.id then return end
-    if not IsInInstance() then return end
-    local fromCast = kind == "Cast"
-    -- Came back (died, hopped out): is it really the instance we were in?
-    if e.checkUid then
-        if uid == e.checkUid then
-            e.uid, e.checkUid, e.prevLeft = uid, nil, nil   -- yes: the same, counted once
-            return
+    if not e or e.uid or not GetLootSourceInfo then return end
+    for slot = 1, Plain(GetNumLootItems(), "number") or 0 do
+        local ok, guid = pcall(GetLootSourceInfo, slot)
+        guid = ok and Plain(guid, "string")
+        if guid then
+            local kind, _, _, map, uid = strsplit("-", guid)
+            uid = tonumber(uid)
+            if kind == "Creature" and tonumber(map) == e.id and uid and uid > 0 then
+                e.uid = uid
+                return
+            end
         end
-        if fromCast then return end   -- not sure: wait for an enemy
-        -- No: it was reset meanwhile. The old entry ends where it ended, this is a new one.
-        e.left, e.uid = e.prevLeft or time(), e.checkUid
-        e.checkUid, e.prevLeft = nil, nil
-        local n = NewEntry(e.name, e.id, e.diff, e.diffName, e.kind)
-        n.uid = uid
-        current = n
-        cache.changes = -1   -- the new entry counts now (also in the line below)
-        if ns.db.opts.instMsg ~= false then
-            ns.Print(format(L["%s was reset: a new instance"], "|cffffffff" .. n.name .. "|r") .. "  ·  " .. IT:LockoutText())
-        end
-        -- Like entering a new instance: the limit warning, and with instance farming
-        -- the old session is saved and a new one offered.
-        LimitWarning(n)
-        ns.Farm:InstanceReset(n.name)
-        ns.Farm:AskInstance(n.name)
-        Changed()
-        return
     end
-    local list = List()
-    local prev = SameBefore(e, uid)
-    if prev then prev.reset = nil end   -- same number: it was not reset after all
-    if prev and list[1] == e and list[2] == prev and prev.char == e.char then
-        -- The same instance as the entry right before: merge, count once.
-        prev.left = nil
-        prev.money0 = prev.money0 or e.money0
-        for _, k in ipairs(LOOT_KEYS) do
-            if e[k] then prev[k] = (prev[k] or 0) + e[k] end
-        end
-        tremove(list, 1)
-        current = prev
-        ns.Print(format(L["Same instance as before: %s counted once"], prev.name) .. "  ·  " .. IT:LockoutText())
-        Changed()
-        return
-    end
-    if prev then
-        -- The same instance as an earlier entry, with others in between (another
-        -- dungeon, another character): it stays its own entry but does not count
-        -- again for the limit.
-        e.uid, e.same = uid, true
-        cache.changes = -1
-        ns.Print(format(L["Same instance as before: %s counted once"], e.name) .. "  ·  " .. IT:LockoutText())
-        Changed()
-        return
-    end
-    if fromCast then return end   -- the number of a new entry comes from an enemy
-    e.uid = uid
-end
-
--- A unit's GUID: enemies and NPCs only. Pets and companions belong to players and
--- may carry the number of the place they were summoned in.
-local function CheckUnit(unit)
-    if not current or current.uid then return end
-    local ok, pc = pcall(UnitPlayerControlled, unit)
-    if ok and pc == true then return end
-    local ok2, guid = pcall(UnitGUID, unit)
-    if ok2 then CheckGUID(guid) end
 end
 
 -- The game's lines about resets ("X has been reset." marks the entries of that
 -- instance as reset; "Cannot reset X. There are players still inside" does not)
--- and about the limit. A reset mark is only a hint: the instance's number seen
--- inside decides (SameBefore).
+-- and about the limit. A reset mark decides whether going back in
+-- is a new instance (SameRun).
 local PREFIX = "NibbelzIF"
 if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
 
@@ -757,8 +643,7 @@ local function Make(l)
         end
         if e.xp and e.xp > 0 then GameTooltip:AddDoubleLine(L["XP gained"], tostring(e.xp), 1, 1, 1, 1, 1, 1) end
         if e.levels then GameTooltip:AddDoubleLine(L["Levels gained"], tostring(e.levels), 1, 1, 1, 1, 1, 1) end
-        if e.uid or e.checkUid then GameTooltip:AddDoubleLine(L["Instance number"], tostring(e.uid or e.checkUid), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6) end
-        if e.same then GameTooltip:AddLine(L["The same instance as an earlier entry (not reset): counted once."], 0.6, 0.6, 0.6, true) end
+        if e.uid then GameTooltip:AddDoubleLine(L["Instance number"], tostring(e.uid), 0.6, 0.6, 0.6, 0.6, 0.6, 0.6) end
         if e.reset then GameTooltip:AddLine(L["Reset afterwards"], 0.6, 0.6, 0.6) end
         GameTooltip:AddLine(L["Right-click: delete this entry"], 0.6, 0.6, 0.6)
         GameTooltip:Show()
@@ -784,7 +669,7 @@ local function Fill(row, item)
     end
     local e = item.e
     local open = not (e.left and e.left > 0)
-    local counts = Counts(e) and (time() - CountTime(e) < 3600)
+    local counts = time() - CountTime(e) < 3600
     -- Dungeons that still count for this hour's limit are marked.
     local mark = counts and "|cffffbb33*|r " or ""
     row.title:SetText(mark .. e.name .. (e.kind == "raid" and ("  |cff9a9a9a(" .. L["raid"] .. ")|r") or ""))
@@ -1073,54 +958,13 @@ function IT:BarShown() return ns.db ~= nil and ns.Char().instBar == true end
 -------------------------------------------------------------------------------
 --  Events
 -------------------------------------------------------------------------------
--- The enemy events (target, mouseover, nameplates) are only listened to while the current instance's number is still unknown:
--- usually the first enemy in sight. Off during loading screens.
-guidEvents = CreateFrame("Frame")
-guidEvents:SetScript("OnEvent", function(self, event, unit, castGUID)
-    if not (current and not current.uid) then
-        WatchGUIDs(false)
-        return
-    end
-    -- No combat log: registering it is a protected action on this client
-    -- (ADDON_ACTION_FORBIDDEN), Nova Instance Tracker leaves it out there too.
-    if event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_START" then CheckGUID(castGUID)
-    elseif event == "PLAYER_TARGET_CHANGED" then CheckUnit("target")
-    elseif event == "UPDATE_MOUSEOVER_UNIT" then CheckUnit("mouseover")
-    elseif type(unit) == "string" then CheckUnit(unit) end
-    if not (current and not current.uid) then WatchGUIDs(false) end
-end)
--- Spell casts (they fire often, for every unit around) are only listened to when
--- a cast can confirm something: coming back after dying or hopping out, or an
--- entry right after one of the same instance with a known number.
-local function NeedCasts()
-    local e = current
-    if not e or e.uid then return false end
-    if e.checkUid then return true end
-    return KnownBefore(e)
-end
-WatchGUIDs = function(on)
-    if on and not guidEvents.on then
-        for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
-            pcall(guidEvents.RegisterEvent, guidEvents, e)
-        end
-        if NeedCasts() then
-            pcall(guidEvents.RegisterEvent, guidEvents, "UNIT_SPELLCAST_START")
-            pcall(guidEvents.RegisterEvent, guidEvents, "UNIT_SPELLCAST_SUCCEEDED")
-        end
-        guidEvents.on = true
-    elseif not on and guidEvents.on then
-        guidEvents:UnregisterAllEvents()
-        guidEvents.on = false
-    end
-end
-
 -- opts.instOn (on unless false): switched off, the tracker does nothing at all: no
 -- events, no entries, no bar, no window, no tooltip line, no chat lines. The list
 -- already saved stays.
 function IT:Enabled() return not (ns.db and ns.db.opts.instOn == false) end
 
 local events = CreateFrame("Frame")
-local TRACK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT", "CHAT_MSG_SYSTEM", "CHAT_MSG_ADDON" }
+local TRACK_EVENTS = { "PLAYER_ENTERING_WORLD", "LOOT_OPENED", "PLAYER_LOGOUT", "CHAT_MSG_SYSTEM", "CHAT_MSG_ADDON" }
 
 function IT:SetEnabled(on)
     ns.db.opts.instOn = on and true or false
@@ -1132,12 +976,10 @@ function IT:SetEnabled(on)
         local inInstance, kind = IsInInstance()
         if inInstance and (kind == "party" or kind == "raid") then
             Enter(true)
-            WatchGUIDs(current ~= nil and not current.uid)
         end
         if IT:BarShown() then IT:SetBarShown(true) end
     else
         Leave()
-        WatchGUIDs(false)
         if frame then frame:Hide() end
         if bar then bar:Hide() end
     end
@@ -1163,15 +1005,13 @@ events:SetScript("OnEvent", function(_, event, a1, a2, _, a4)
             else
                 Leave()
             end
-            WatchGUIDs(current ~= nil and not current.uid)
             IT:Refresh(true)
             WatchFree()   -- full: a message when a place is free again
             -- The bar, if switched on: shown after login, repainted on every zone change.
             if IT:BarShown() then IT:SetBarShown(true) end
         end)
-    elseif event == "PLAYER_LEAVING_WORLD" then
-        -- Loading screen: no numbers until the new place is known (like Nova).
-        WatchGUIDs(false)
+    elseif event == "LOOT_OPENED" then
+        ReadNumber()
     elseif event == "PLAYER_LOGOUT" then
         Leave()
     elseif event == "CHAT_MSG_SYSTEM" then

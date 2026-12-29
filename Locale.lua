@@ -3,13 +3,11 @@ local _, ns = ...
 
 local DE = {
     ["%d instances in the last 24 hours"] = "%d Instanzen in den letzten 24 Stunden",
-    ["%s was reset: a new instance"] = "%s wurde zurückgesetzt: eine neue Instanz",
     ["AH prices: "] = "AH-Preise: ",
     ["AH value"] = "AH-Wert",
     ["Account-wide"] = "Accountweit",
     ["All characters"] = "Alle Charaktere",
     ["Automatic"] = "Automatisch",
-    ["Back in %s"] = "Wieder in %s",
     ["Character"] = "Charakter",
     ["Chat line when you enter"] = "Chat-Meldung beim Betreten",
     ["Click: instance list. Drag: move. Right-click: hide."] = "Klick: Instanzliste. Ziehen: verschieben. Rechtsklick: ausblenden.",
@@ -238,7 +236,6 @@ local DE = {
     ["Reset gold per hour"] = "Gold pro Stunde zurücksetzen",
     ["Throws the running farm session away, without saving it. The instances are not reset (that is the round icon in the title bar)."] = "Wirft die laufende Farm-Session weg, ohne sie zu speichern. Die Instanzen werden nicht zurückgesetzt (das ist das runde Symbol in der Titelleiste).",
     ["Resets the dungeons, like the reset in the game's menu. Gold per hour is not touched."] = "Setzt die Dungeons zurück, wie der Reset im Spielmenü. Gold pro Stunde bleibt unberührt.",
-    ["The same instance as an earlier entry (not reset): counted once."] = "Dieselbe Instanz wie ein früherer Eintrag (nicht zurückgesetzt): zählt nur einmal.",
 }
 
 local strings = (GetLocale() == "deDE") and DE or {}
